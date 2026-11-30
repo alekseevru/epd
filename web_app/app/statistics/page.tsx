@@ -26,7 +26,7 @@ const entityKey=(value:string)=>displayName(value).toLocaleUpperCase("ru-RU").re
 const consigneeName=(value:string)=>{const raw=String(value||"").trim(),plain=displayName(raw),key=entityKey(raw);if(/ТЯГОВАЯ\s+СИЛА/iu.test(raw))return "Тяговая Сила";if(key==="РО"||key==="ЮСИДЖИ")return "Юсиджи";if(key==="ПК"||key==="ПКПАКПОЛИМЕР")return "ПК ПАКПОЛИМЕР";if(/РУССКОЕ\s+ОБЩЕСТВО\s+СОДЕЙСТВИЯ\s+ШИННИКАМ\s*[-–]\s*ИНВЕСТ/iu.test(raw)||/^РОСШИНА\s*[-–]?\s*ИНВЕСТ$/iu.test(plain))return "Росшина - Инвест";return plain;};
 const consigneeKey=(value:string)=>entityKey(consigneeName(value));
 const isTaglex=(value:string)=>consigneeKey(value)==="ТАГЛЕКС";
-const isEligible=(item:Item,audience:Audience)=>audience==="consignee"?item.title1or2Signed&&!isTaglex(item.consignee):audience==="carrier4"?item.consigneeTitle3Signed||item.carrierTitle4Signed:true;
+const isEligible=(item:Item,audience:Audience)=>audience==="consignee"?item.carrierTitle2Signed&&!isTaglex(item.consignee):audience==="carrier4"?item.consigneeTitle3Signed||item.carrierTitle4Signed:true;
 const isTitleSigned=(item:Item,audience:Audience)=>audience==="consignee"?item.consigneeTitle3Signed:audience==="carrier4"?item.carrierTitle4Signed:item.carrierTitle2Signed;
 
 export default function Statistics(){
