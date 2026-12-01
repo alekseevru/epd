@@ -27,6 +27,30 @@ def context(note="", client_phone=""):
 
 
 class ManualCorrectionsTests(unittest.TestCase):
+    def test_pmi_elizavetino_phone_defaults_are_scoped(self):
+        for inn, address, expected in (
+            ("4720007247", "Елизаветино, Волосовское шоссе, 1С", "+78127184545"),
+            ("7734515704", "Елизаветино, Волосовское шоссе, 1С", ""),
+            ("4720007247", "Другой склад, Волосовское шоссе, 1С", ""),
+        ):
+            with self.subTest(inn=inn, address=address):
+                ctx = context()
+                ctx["client"] = {"inn": inn, "phone": ""}
+                ctx["loading"] = address
+                ctx["loading_owner"]["phone"] = ""
+                prepare_manual_fields(ctx, "cargo")
+                self.assertEqual(expected, ctx["client"]["phone"])
+                self.assertEqual(expected, ctx["loading_owner"]["phone"])
+
+    def test_pmi_phone_defaults_do_not_override_tms_or_manual_values(self):
+        ctx = context(client_phone="+79999999999")
+        ctx["client"]["inn"] = "4720007247"
+        ctx["loading"] = "Елизаветино, Волосовское шоссе, 1С"
+        ctx["loading_owner"]["phone"] = ""
+        prepare_manual_fields(ctx, "cargo", submitted={"loading_owner.phone": "+78888888888"})
+        self.assertEqual("+79999999999", ctx["client"]["phone"])
+        self.assertEqual("+78888888888", ctx["loading_owner"]["phone"])
+
     def test_saved_values_fill_missing_lease_details(self):
         ctx = context()
         stored = {"vehicle:Х917ХК152": {"contract_number": "б/н", "contract_date": "14.01.2026", "owner_inn": "781133069839"}}

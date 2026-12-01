@@ -11,6 +11,13 @@ from manual_corrections import prepare_manual_fields
 
 
 class AddressRegressions(unittest.TestCase):
+    def test_taglex_edo_without_counteragent_entry(self):
+        catalogs = Catalogs()
+        for party in ({"ИНН":"7734515704","КПП":"772601001"}, {"inn":"7734515704","kpp":"772601001"}):
+            expected = "2BM-7734515704-771001001-201411210937449434253"
+            self.assertEqual(catalogs.edo_id(party),expected)
+            self.assertEqual(catalogs.edo_options(party)[0]["id"],expected)
+
     def test_petro_house_is_not_repeated_in_street(self):
         attrs = address_attributes("196624, г. Санкт-Петербург, п. Шушары, Московское шоссе д. 153")
         self.assertEqual(attrs["Улица"], "Московское шоссе")
