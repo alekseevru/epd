@@ -1,7 +1,8 @@
 export function waybillTitleFlags(document, flow, xml) {
   const forwarded=document.Function==="fwd"||document.Version==="kl_trn_fwd";
   const names=["ON_TRNACLGROT","ON_TRNACLPPRIN","ON_TRNACLGRPO","ON_TRNACLPVYN"];
-  const kind=names.findIndex(name=>new RegExp(name+"(?:_|[\\s\"'])").test(xml));
+  const fileId=String(xml).match(/<Файл\s[^>]*?\s?ИдФайл\s*=\s*["']([^"']+)["']/u)?.[1]||"";
+  const kind=names.findIndex(name=>fileId.startsWith(name+"_"));
   const titles=flow?.Docflow?.Titles||[];
   const signed=index=>titles.some(t=>Number(t.TitleIndex)===index&&t.AuthorSigning?.IsFinished===true);
   if(forwarded){

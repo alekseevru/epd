@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {waybillTitleFlags} from "../statistics-waybill-titles.mjs";
 test("forwarded titles are identified by XML, not local title index",()=>{
   const d={Function:"fwd",SenderSignatureStatus:"SenderSignatureCheckedAndValid"};
-  const flags=["ON_TRNACLGROT","ON_TRNACLPPRIN","ON_TRNACLGRPO","ON_TRNACLPVYN"].map(n=>waybillTitleFlags(d,null,n+"_test"));
+  const flags=["ON_TRNACLGROT","ON_TRNACLPPRIN","ON_TRNACLGRPO","ON_TRNACLPVYN"].map(n=>waybillTitleFlags(d,null,`<Файл ИдФайл="${n}_test"><Основание ИдФайл="ON_TRNACLGROT_previous"/></Файл>`));
   assert.equal(flags[1].carrierTitle2Signed,true);
   assert.equal(flags[2].consigneeTitle3Signed,true);
   assert.equal(flags[3].carrierTitle4Signed,true);

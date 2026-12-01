@@ -14,11 +14,17 @@ def prepare_manual_fields(ctx, kind, stored=None, submitted=None):
     container = clean(ctx.get("container")).upper()
     truck = clean(ctx.get("truck_number")).upper()
     vehicle_scope = f"vehicle:{truck}" if truck else f"container:{container}"
+    # Scoped fallback agreed for PMI's Elizavetino loading site only.
+    loading = re.sub(r"[^а-яa-z0-9]", "", clean(ctx.get("loading")).casefold().replace("ё", "е"))
+    defaults = {}
+    if (kind != "empty" and clean((ctx.get("client") or {}).get("inn")) == "4720007247"
+            and "елизаветино" in loading and "волосовскоешоссе1с" in loading):
+        defaults = {"client.phone": "+78127184545", "loading_owner.phone": "+78127184545"}
 
     def add(field_id, label, scope, key, current, setter, validator=None, hint=""):
         if clean(current):
             return
-        candidate = clean(submitted.get(field_id)) or clean((stored.get(scope) or {}).get(key))
+        candidate = clean(submitted.get(field_id)) or clean((stored.get(scope) or {}).get(key)) or defaults.get(field_id, "")
         if clean(submitted.get(field_id)) and validator is not None and not validator(candidate):
             raise ValueError(f"Некорректное значение поля «{label}»: {candidate}")
         if candidate and (validator is None or validator(candidate)):
