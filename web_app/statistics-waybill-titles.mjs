@@ -1,3 +1,16 @@
+// kl-id identifies the Logistics card; mt-id identifies its transport flow.
+// Older drafts may only contain kl-id. Resolve both aliases before grouping.
+export function waybillIdentityResolver(documents) {
+  const parents=new Map();
+  const find=id=>{if(!parents.has(id))parents.set(id,id);let root=id;while(parents.get(root)!==root)root=parents.get(root);while(id!==root){const next=parents.get(id);parents.set(id,root);id=next;}return root;};
+  for(const document of documents){
+    const data=Object.fromEntries((document.CustomData||[]).map(item=>[item.Key,String(item.Value||"").trim().toLowerCase()]));
+    const ids=[data["mt-id"],data["kl-id"]].filter(Boolean);
+    if(ids.length){const root=find(ids[0]);for(const id of ids.slice(1))parents.set(find(id),root);}
+  }
+  return id=>id?find(String(id).trim().toLowerCase()):"";
+}
+
 export function waybillTitleFlags(document, flow, xml) {
   const forwarded=document.Function==="fwd"||document.Version==="kl_trn_fwd";
   const names=["ON_TRNACLGROT","ON_TRNACLPPRIN","ON_TRNACLGRPO","ON_TRNACLPVYN"];

@@ -319,7 +319,7 @@ const statisticsCache=new Map();
 const statisticsLatestFile=path.join(cacheRoot,"statistics-latest.json");
 const weeklyStatisticsFile=path.join(cacheRoot,"statistics-weekly.json");
 let statisticsLatest=null,statisticsRefreshPromise=null,statisticsRefreshError="",statisticsRefreshAttempt=0;
-try{const saved=JSON.parse(fs.readFileSync(statisticsLatestFile,"utf8"));if(Array.isArray(saved.items)&&Array.isArray(saved.tmsTrips)&&saved.items.every(item=>typeof item.carrierTitle4Signed==="boolean"))statisticsLatest=saved;}catch{}
+try{const saved=JSON.parse(fs.readFileSync(statisticsLatestFile,"utf8"));if(saved.statisticsVersion===7&&Array.isArray(saved.items)&&Array.isArray(saved.tmsTrips)&&saved.items.every(item=>typeof item.carrierTitle4Signed==="boolean"))statisticsLatest=saved;}catch{}
 const startStatisticsRefresh=()=>{
   if(statisticsRefreshPromise)return;
   statisticsRefreshAttempt=Date.now();statisticsRefreshError="";
@@ -339,7 +339,7 @@ const loadTmsActualTrips=(etrnItems,month,expeditionOnlyIds)=>{const jsonFile=pa
 async function loadDocumentStatistics(month,force=false){
   const currentMonth=new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",timeZone:"Europe/Moscow"}).format(new Date());
   if(month!=="all"&&(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||month<"2026-09"||month>currentMonth))throw new Error("Некорректный отчётный месяц");
-  const cacheKey=`etrn-monthly-v6:${mondayKey()}:${month}`;const cached=statisticsCache.get(cacheKey);if(!force&&cached?.expiresAt>Date.now())return cached.value;
+  const cacheKey=`etrn-monthly-v7:${mondayKey()}:${month}`;const cached=statisticsCache.get(cacheKey);if(!force&&cached?.expiresAt>Date.now())return cached.value;
   const config=konturConfig(),accessToken=await getKonturAccessToken();
   const documents=await loadMonthlyDocuments("2026-09",currentMonth,({fromDocumentDate,toDocumentDate,afterIndexKey})=>{
     const body={DocumentTypeNamedIds:["LogisticsWaybill"],DocumentCategory:"Any",FromDocumentDate:fromDocumentDate,ToDocumentDate:toDocumentDate,SortDirection:"Descending",Count:100,...(afterIndexKey?{AfterIndexKey:afterIndexKey}:{})};
@@ -350,6 +350,8 @@ async function loadDocumentStatistics(month,force=false){
   const flowById=new Map(docflows.map(item=>[`${item.DocumentId?.MessageId}:${item.DocumentId?.EntityId}`,item]));
   const participantBoxIds=new Set(unique.map(item=>item.CounteragentBoxId).filter(Boolean));for(const flow of docflows)for(const title of flow.Docflow?.Titles||[])if(title.Author?.BoxId&&!title.Author.IsCurrentBox)participantBoxIds.add(title.Author.BoxId);await mapLimit([...participantBoxIds],8,async boxId=>{const key=String(boxId).toLowerCase();if(boxesById.has(key))return;try{const box=await diadocJson(`/GetBox?boxId=${encodeURIComponent(boxId)}`,accessToken);const name=box.Organization?.FullName||box.Organization?.ShortName||box.Title;if(name)boxesById.set(key,name);}catch{}});
   const items=await mapLimit(unique,8,async document=>{const flow=flowById.get(`${document.MessageId}:${document.EntityId}`);if(flow?.DocumentInfo?.IsDeleted)return null;const customData=Object.fromEntries((document.CustomData||[]).map(item=>[item.Key,item.Value]));let xml="";try{xml=await diadocEntityText(accessToken,config.boxId,document.MessageId,document.EntityId);}catch{}const deliveryDate=epdDateTime(xmlAttribute(xml,"ДатВрДостГр")||xmlAttribute(xml,"DeliveryDateTime")),deliveryTimestamp=deliveryDate.getTime();const titles=flow?.Docflow?.Titles||[],title1=titles.find(title=>Number(title.TitleIndex)===0),title2=titles.find(title=>Number(title.TitleIndex)===1),title3=titles.find(title=>Number(title.TitleIndex)===2),title1or2Signed=title1?.AuthorSigning?.IsFinished===true||title2?.AuthorSigning?.IsFinished===true,title2Signed=title2?.AuthorSigning?.IsFinished===true,isReception=String(customData["kl-func"]||"").toLowerCase()==="reception",title3Signed=title3?.AuthorSigning?.IsFinished===true||(isReception&&title1?.AuthorSigning?.IsFinished===true);let title2Xml="";const title2EntityId=title2?.Version?.EntityId;if(title2EntityId&&title2EntityId!==document.EntityId){try{title2Xml=await diadocEntityText(accessToken,config.boxId,document.MessageId,title2EntityId);}catch{}}const firstParty=(source,...tags)=>tags.map(tag=>xmlParty(source,tag)).find(value=>value!=="Не указано")||"";const carrier=firstParty(title2Xml,"СвПер","СвИсп")||boxesById.get(String(title2?.Author?.BoxId||"").toLowerCase())||firstParty(xml,"СвПер","СвИсп")||"Не указано",consignee=boxesById.get(String(title3?.Author?.BoxId||"").toLowerCase())||firstParty(xml,"СвГП")||"Не указано";const rawDate=document.DocumentDate||document.CreationTimestamp||"";const match=String(rawDate).match(/^(\d{2})\.(\d{2})\.(\d{4})/);const parsed=match?new Date(`${match[3]}-${match[2]}-${match[1]}T00:00:00+03:00`):new Date(rawDate);const month=Number.isNaN(parsed.getTime())?"Не определён":`${parsed.getFullYear()}-${String(parsed.getMonth()+1).padStart(2,"0")}`;const containers=[...new Set(String(xml).match(/[A-Z]{4}\d{7}/g)||[])];return {messageId:document.MessageId,logisticsId:customData["mt-id"]||customData["kl-id"]||"",month,carrier,consignee,title1or2Signed,carrierTitle2Signed:title2Signed,consigneeTitle3Signed:title3Signed,...waybillTitleFlags(document,flow,xml),number:document.DocumentNumber||xmlAttribute(xml,"НомерТрН")||"Без номера",containers,documentUrl:konturDocumentUrl(config.boxId,document.MessageId,document.EntityId,"LogisticsWaybill",customData["kl-id"]),deliveryTimestamp:Number.isNaN(deliveryTimestamp)?null:deliveryTimestamp,deliveryDate:Number.isNaN(deliveryTimestamp)?"":new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow"}).format(deliveryDate)};});
+  const resolveWaybillIdentity=waybillIdentityResolver(unique);
+  for(const item of items.filter(Boolean))item.logisticsId=resolveWaybillIdentity(item.logisticsId);
   const signedTitle4ByMessage=new Map();
   for(const document of unique){const signed=isCarrierTitle4Signed(flowById.get(`${document.MessageId}:${document.EntityId}`));signedTitle4ByMessage.set(document.MessageId,signedTitle4ByMessage.get(document.MessageId)===true||signed);}
   for(const item of items.filter(Boolean))item.carrierTitle4Signed ||= !item.isForwarded&&signedTitle4ByMessage.get(item.messageId)===true;
@@ -358,7 +360,7 @@ async function loadDocumentStatistics(month,force=false){
   const expeditionOnlyIds=new Set();
   const now=Date.now(),completed=[...merged.values()].filter(item=>item.deliveryTimestamp!==null&&item.deliveryTimestamp<=now).map(({logisticsId,deliveryTimestamp,...item})=>item),allTrips=loadTmsActualTrips(completed,"all",expeditionOnlyIds);
   const weekly=recordWeeklyStatistics(weeklyStatisticsFile,{items:completed,tmsTrips:allTrips},new Date(),expeditionOnlyIds);
-  const value={generatedAt:new Date().toISOString(),fromMonth:"2026-09",items:completed.filter(item=>month==="all"||item.month===month),tmsTrips:allTrips.filter(item=>month==="all"||item.month===month),weekly};statisticsCache.set(cacheKey,{expiresAt:Date.now()+10*60_000,value});return value;
+  const value={statisticsVersion:7,generatedAt:new Date().toISOString(),fromMonth:"2026-09",items:completed.filter(item=>month==="all"||item.month===month),tmsTrips:allTrips.filter(item=>month==="all"||item.month===month),weekly};statisticsCache.set(cacheKey,{expiresAt:Date.now()+10*60_000,value});return value;
 }
 async function loadSigningControl(){
   const config=konturConfig();const accessToken=await getKonturAccessToken();const months=Math.max(1,Number(process.env.KONTUR_CONTROL_MONTHS||4));const from=new Date();from.setMonth(from.getMonth()-months);
@@ -919,4 +921,4 @@ const stop = () => { server.close(); app.kill(); if(generatorWorker) generatorWo
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
 app.on("exit", (code) => { if (code) process.exitCode = code; server.close(); });
-import {waybillTitleFlags} from './statistics-waybill-titles.mjs';
+import {waybillTitleFlags,waybillIdentityResolver} from './statistics-waybill-titles.mjs';
