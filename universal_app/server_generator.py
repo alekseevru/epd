@@ -262,8 +262,11 @@ class Generator(BaseGenerator):
                 seals=[seal for seal in cargo_ctx.get("seal_numbers",[]) if re.fullmatch(r"\d{1,10}",str(seal))]
                 container_attrs={"ContainerOrderNumber":str(cargo_index),"TotalGrossWeight":weight,**({"SealCount":str(len(seals))} if seals else {})}
                 iso_container=str(cargo_ctx.get("container_iso") or "").strip().upper()
+                # TMS equipment label -> four-character ISO 6346 size/type code.
+                # 45R1 denotes a 40-foot refrigerated High Cube container.
+                iso_container = {"40REHC": "45R1"}.get(iso_container, iso_container)
                 if iso_container:
-                    if not re.fullmatch(r"(?:20|40)[A-Z]{2}",iso_container):
+                    if not re.fullmatch(r"(?:(?:20|40)[A-Z]{2}|45R1)",iso_container):
                         raise ValueError(f"некорректный ISO-тип контейнера {cargo_ctx['container']}: {iso_container}")
                     container_attrs["ISOContainer"]=iso_container
                 provider=str(cargo_ctx.get("container_provider") or "").strip()
