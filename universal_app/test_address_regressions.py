@@ -11,6 +11,23 @@ from manual_corrections import prepare_manual_fields
 
 
 class AddressRegressions(unittest.TestCase):
+    def test_village_is_not_a_house_and_settlement_is_not_a_city(self):
+        attrs = address_attributes("141865, Московская область, Дмитровский район, г.п. Икша, д. Кузяево, стр.1")
+        self.assertEqual(attrs['КодРегион'], '50')
+        self.assertEqual(attrs['Район'], 'Дмитровский район')
+        self.assertEqual(attrs['НаселПункт'], 'г.п. Икша, д. Кузяево')
+        self.assertEqual(attrs['Дом'], 'стр. 1')
+        self.assertNotIn('Город', attrs)
+        self.assertNotIn('Улица', attrs)
+        self.assertNotIn('Корпус', attrs)
+
+    def test_terminal_platform_is_not_truncated_or_duplicated(self):
+        attrs = address_attributes("198096, г. Санкт-Петербург, Россия, СПб, Угольная Гавань, Элеваторная площадка, д. 22")
+        self.assertEqual(attrs['КодРегион'], '78')
+        self.assertEqual(attrs['Улица'], 'Угольная Гавань, Элеваторная площадка')
+        self.assertEqual(attrs['Дом'], '22')
+        self.assertNotIn('д. 22', attrs['Улица'])
+
     def test_taglex_edo_without_counteragent_entry(self):
         catalogs = Catalogs()
         for party in ({"ИНН":"7734515704","КПП":"772601001"}, {"inn":"7734515704","kpp":"772601001"}):
@@ -183,7 +200,7 @@ class AddressRegressions(unittest.TestCase):
         self.assertEqual(attrs['Корпус'], 'стр. 1')
 
     def test_full_gar(self):
-        for text in (TAGLEX['address'], 'СПб, Шушары, ул. Автозаводская, д. 2, лит А'):
+        for text in ('115191, Москва, переулок Гамсоновский, дом 5, строение 2', 'СПб, Шушары, ул. Автозаводская, д. 2, лит А'):
             gar = known_gar(text)
             self.assertTrue(complete_gar(text, gar))
             wrapper = ET.Element('Адрес')
@@ -198,19 +215,34 @@ class AddressRegressions(unittest.TestCase):
             "Клиент": "Тестовый клиент",
             "Исполнитель": "Тестовый перевозчик",
         }, date(2026, 9, 23), "Иванов Иван Иванович", None)
-        expected_fias = "afd01ac7-f53d-4eee-91af-ab03b25a5d4a"
+        def check_address(node):
+            self.assertIsNone(node.find("АдрФИАС"))
+            attrs = node.find("АдрРФ").attrib
+            self.assertEqual(attrs.get("Индекс"), "115114")
+            self.assertEqual(attrs.get("КодРегион"), "77")
+            self.assertEqual(attrs.get("Улица"), "пр-д Жуков")
+            self.assertEqual(attrs.get("Дом"), "8")
+            self.assertEqual(attrs.get("Кварт"), "8/205")
         for empty in (False, True):
             _, content = generator.etrn(context, empty=empty)
             root = ET.fromstring(content)
             shipper_address = root.find(".//СвГО//Адрес")
-            self.assertIsNone(shipper_address.find("АдрФИАС"))
-            self.assertEqual(shipper_address.find("АдрРФ").get("Индекс"), "115191")
-            self.assertEqual(shipper_address.find("АдрРФ").get("Дом"), "5")
+            check_address(shipper_address)
+            self.assertEqual(root.find(".//СвГО//СвЮЛУч").get("КПП"), "775050001")
             if empty:
-                self.assertEqual(root.find(".//СвГП//Адрес/АдрФИАС").get("ИдНом"), expected_fias)
+                check_address(root.find(".//СвГП//Адрес"))
+                self.assertEqual(root.find(".//СвГП//СвЮЛУч").get("КПП"), "775050001")
         _, content = generator.ezz(context)
         root = ET.fromstring(content)
-        self.assertEqual(root.find(".//СвГО/Адрес/АдрФИАС").get("ИдНом"), expected_fias)
+        check_address(root.find(".//СвГО/Адрес"))
+        self.assertEqual(root.find(".//СвГО//СвЮЛУч").get("КПП"), "775050001")
+
+    def test_own_party_uses_updated_details_but_keeps_edo_id(self):
+        value = party({"ИНН": "7734515704", "КПП": "772601001", "Наименование": 'ООО "ТАГЛЕКС"', "Юридический адрес": "Старый адрес"})
+        self.assertEqual(value["kpp"], "775050001")
+        self.assertEqual(value["address"], TAGLEX["address"])
+        self.assertEqual(value["ogrn"], "1047796634786")
+        self.assertEqual(TAGLEX["edo"], "2BM-7734515704-771001001-201411210937449434253")
 
     def test_vehicle_rental_note_fills_both_etrn_types(self):
         catalogs = Catalogs()
