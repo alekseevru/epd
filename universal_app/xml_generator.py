@@ -13,9 +13,10 @@ from data_sources import Catalogs, clean, normalize_name, value, vehicle_ownersh
 from address_xml import append_gar, complete_gar, known_gar
 
 TAGLEX = {
-    "name": 'ООО "ТАГЛЕКС"', "inn": "7734515704", "kpp": "772601001",
+    "name": 'ООО "ТАГЛЕКС"', "inn": "7734515704", "kpp": "775050001",
+    "ogrn": "1047796634786",
     "phone": "+7 (495) 775-07-39",
-    "address": "115191, Москва, переулок Гамсоновский, дом 5, строение 2",
+    "address": "115114, Город Москва, пр-д Жуков, д. 8, помещ. 8/205",
     "edo": "2BM-7734515704-771001001-201411210937449434253",
 }
 
@@ -90,9 +91,9 @@ KNOWN_POINT_PARTY_DETAILS_BY_INN = {
 
 ADDRESS_PART_PATTERNS = {
     "Индекс": r"(?<!\d)(\d{6})(?!\d)",
-    "Дом": r"(?:^|[,;]\s*|\s)(?:д(?:ом)?\.?)(?!\w)\s*(?:№\s*)?([\w/-]+)",
-    "Корпус": r"(?:^|[,;]\s*|\s)(?:корп(?:ус)?\.?|к\.?|стр(?:оение)?\.?)(?!\w)\s*([\w.\-/ ]+?)(?=\s*[,;]|$)",
-    "Кварт": r"(?:^|[,;]\s*|\s)(?:кв(?:артира)?\.?)(?!\w)\s*([\w\-/]+)",
+    "Дом": r"(?:^|[,;]\s*|\s)(?:дом\b|д\.?)\s*(?:№\s*)?(\d[\w/-]*)",
+    "Корпус": r"(?:^|[,;]\s*|\s)(?:корпус\b|корп\.|корп(?=\s)|к\.|к(?=\s)|строение\b|стр\.|стр(?=\s))\s*([\w\-/]+)(?=\s*[,;]|$)",
+    "Кварт": r"(?:^|[,;]\s*|\s)(?:кв(?:артира)?\.?|помещ(?:ение)?\.?)\s*([\w\-/]+)",
 }
 
 
@@ -276,6 +277,9 @@ def party(company: dict | None, fallback_name: str = "") -> dict:
     }
     if inn == AGS_INN or is_ags(name or fallback_name):
         result.update(AGS_DETAILS)
+    if inn == TAGLEX["inn"]:
+        # Current own-company details take precedence over old TMS catalog rows.
+        result.update({key: TAGLEX[key] for key in ("name", "kpp", "address", "ogrn")})
     return result
 
 
@@ -297,12 +301,18 @@ def address_attributes(text: str) -> dict:
     if region_code:
         attrs["КодРегион"] = region_code
 
-    city_match = re.search(r"(?:^|[,;]\s*)г(?:ород)?\.?(?!\w)\s*([^,;]+)", text, re.IGNORECASE)
+    city_match = re.search(r"(?:^|[,;]\s*)(?:город\b|г\.(?!\s*п\.)|г\s)\s*([^,;]+)", text, re.IGNORECASE)
     if city_match:
         attrs["Город"] = clean(city_match.group(1))[:50]
     district_match = re.search(r"(?:^|[,;]\s*)р(?:айон|-н)\.?\s*([^,;]+)", text, re.IGNORECASE)
     if district_match:
         attrs["Район"] = clean(district_match.group(1))[:50]
+    suffix_district = re.search(r"(?:^|[,;]\s*)([^,;]+?\s+(?:район|р-н))(?=\s*[,;]|$)", text, re.I)
+    if suffix_district and "Район" not in attrs:
+        attrs["Район"] = clean(suffix_district.group(1))[:50]
+    locality_parts = re.findall(r"(?:^|[,;]\s*)((?:деревня\b|д\.(?=\s*[А-Яа-яЁё])|село\b|с\.(?=\s*[А-Яа-яЁё])|пос[её]лок\b|п\.(?=\s*[А-Яа-яЁё])|г\.\s*п\.|р\.\s*п\.)\s*[^,;]+)", text, re.I)
+    if locality_parts:
+        attrs["НаселПункт"] = ", ".join(dict.fromkeys(clean(x) for x in locality_parts))[:50]
 
     parts = [clean(part) for part in re.split(r"[,;]", text) if clean(part)]
     house_part_index = next(
@@ -326,7 +336,10 @@ def address_attributes(text: str) -> dict:
         street = street_candidates[-1]
     else:
         street = re.sub(r"(?<!\d)\d{6}(?!\d)", "", text).strip(" ,")
-    street_part = next((part for part in parts if re.search(r'(?:^|\s)(?:ул(?:ица)?\.?|ш(?:оссе)?\.?|пр-кт|проспект|пр-д|проезд|пер(?:еулок)?\.?|квартал)(?:\s|$)', part, re.I)), '')
+    street_part = next((part for part in parts if re.search(r'(?:^|\s)(?:ул(?:ица)?\.?|ш(?:оссе)?\.?|пр-кт|проспект|пр-д|проезд|пер(?:еулок)?\.?|квартал|площадка|площадь|пл\.?)(?:\s|$)', part, re.I)), '')
+    territory = next((part for part in parts if re.search(r'\bгавань\b', part, re.I)), '')
+    if street_part and territory and territory != street_part and len(f"{territory}, {street_part}") <= 50:
+        street_part = f"{territory}, {street_part}"
     if street_part and attrs.get("Дом"):
         house_match = re.search(ADDRESS_PART_PATTERNS["Дом"], street_part, re.IGNORECASE)
         if house_match and clean(house_match.group(1)) == attrs["Дом"]:
@@ -346,7 +359,16 @@ def address_attributes(text: str) -> dict:
         if extras:
             attrs['Корпус'] = ', '.join(x.strip(' ,;') for x in extras)[:20]
     else:
-        attrs['Улица'] = compact_address(text) or 'Адрес уточняется'
+        if not attrs.get('НаселПункт'):
+            attrs['Улица'] = compact_address(text) or 'Адрес уточняется'
+
+    # A standalone structure is the primary building, not a corpus of a
+    # fictitious house. Preserve its type in the free-text building field.
+    structure = re.search(r'(?:^|[,;]\s*)(?:строение|стр\.?)\s*(\d[\w/-]*)', text, re.I)
+    if structure and not attrs.get('Дом'):
+        attrs['Дом'] = f"стр. {structure.group(1)}"
+        if attrs.get('Корпус') == structure.group(1):
+            attrs.pop('Корпус', None)
 
     # Индекс обычно приходит в адресе точки. Для известных адресов без
     # индекса используем адресный справочник, а не индекс юридического лица.
