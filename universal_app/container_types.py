@@ -3,12 +3,16 @@
 import re
 
 
+# Keep mode detection and ISO/tare extraction on the same supported types.
+CONTAINER_UNIT_PATTERN = re.compile(
+    r"(?<!\d)(20|40)\s*(REHC|GP|HC|HQ|DC|DV|RF|RE|OT|FR|FT)(?![A-Z])",
+    re.IGNORECASE,
+)
+
+
 def container_iso_from_ttn(row, container_number):
     unit_types = str(row.get("Типы грузовых единиц") or "").strip()
-    iso_types = {"".join(parts) for parts in re.findall(
-        r"(?<!\d)(20|40)\s*(GP|HC|HQ|DC|DV|RF|RE|OT|FR|FT)(?![A-Z])",
-        unit_types.upper(),
-    )}
+    iso_types = {"".join(parts).upper() for parts in CONTAINER_UNIT_PATTERN.findall(unit_types)}
     if len(iso_types) != 1:
         detail = f" («{unit_types}»)" if unit_types else ""
         raise ValueError(
@@ -35,8 +39,7 @@ NON_CONTAINER_BODIES = (
 def transport_mode_from_ttn(row):
     """Return a safe automatic choice, or None for missing/mixed unit types."""
     text = str(row.get("Типы грузовых единиц") or "").strip()
-    upper = text.upper()
-    iso = re.search(r"(?<!\d)(?:20|40)\s*(?:GP|HC|HQ|DC|DV|RF|RE|OT|FR|FT)(?![A-Z])", upper)
+    iso = CONTAINER_UNIT_PATTERN.search(text)
     bodies = [body for pattern, body in NON_CONTAINER_BODIES if re.search(pattern, text, re.IGNORECASE)]
     if iso and bodies:
         return None
