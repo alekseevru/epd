@@ -5,7 +5,7 @@ from pathlib import Path
 
 from data_sources import Catalogs
 from server_generator import Generator
-from xml_generator import AGRL_OBSERVER_EDO_ID
+from xml_generator import AGRL_OBSERVER_EDO_ID, AGL_OBSERVER_EDO_ID
 
 
 class AgmObserverTests(unittest.TestCase):
@@ -43,27 +43,28 @@ class AgmObserverTests(unittest.TestCase):
 
     def test_agm_client_has_agrl_observer(self):
         root = self.make_xml("АГМ", "Другой клиент")
-        self.assertEqual([node.text for node in root.findall("ИдПолИной")], [AGRL_OBSERVER_EDO_ID])
+        self.assertEqual([node.text for node in root.findall("ИдПолИной")], [AGRL_OBSERVER_EDO_ID, AGL_OBSERVER_EDO_ID])
+        self.assertEqual(root.get("ИдФайл").rsplit("_", 3)[-3], "1")
         self.assertEqual(root[0].tag, "ИдПолИной")
 
     def test_agm_consignee_has_one_agrl_observer(self):
         root = self.make_xml("Другой клиент", "АГМ")
-        self.assertEqual([node.text for node in root.findall("ИдПолИной")], [AGRL_OBSERVER_EDO_ID])
+        self.assertEqual([node.text for node in root.findall("ИдПолИной")], [AGRL_OBSERVER_EDO_ID, AGL_OBSERVER_EDO_ID])
 
     def test_ags_client_has_agrl_observer(self):
         root = self.make_xml("АГС", "Другой клиент")
-        self.assertEqual([node.text for node in root.findall("ИдПолИной")], [AGRL_OBSERVER_EDO_ID])
+        self.assertEqual([node.text for node in root.findall("ИдПолИной")], [AGRL_OBSERVER_EDO_ID, AGL_OBSERVER_EDO_ID])
 
     def test_ags_consignee_has_agrl_observer(self):
         root = self.make_xml("Другой клиент", "АГС")
-        self.assertEqual([node.text for node in root.findall("ИдПолИной")], [AGRL_OBSERVER_EDO_ID])
+        self.assertEqual([node.text for node in root.findall("ИдПолИной")], [AGRL_OBSERVER_EDO_ID, AGL_OBSERVER_EDO_ID])
 
     def test_agrl_id_is_available_without_catalog_entry(self):
         self.generator.catalogs.edo = [
             row for row in self.generator.catalogs.edo if row["ИНН"] != "5047295775"
         ]
         root = self.make_xml("АГМ", "АГМ")
-        self.assertEqual([node.text for node in root.findall("ИдПолИной")], [AGRL_OBSERVER_EDO_ID])
+        self.assertEqual([node.text for node in root.findall("ИдПолИной")], [AGRL_OBSERVER_EDO_ID, AGL_OBSERVER_EDO_ID])
 
     def test_unrelated_waybill_has_no_observer(self):
         root = self.make_xml("Другой клиент", "Другой клиент")
@@ -96,7 +97,7 @@ class AgmObserverTests(unittest.TestCase):
 
     def test_contractor_keeps_agm_observer(self):
         root = self.make_xml("АГМ", "Другой клиент", contractor=True)
-        self.assertEqual([n.text for n in root.findall("ИдПолИной")],[AGRL_OBSERVER_EDO_ID])
+        self.assertEqual([n.text for n in root.findall("ИдПолИной")],[AGRL_OBSERVER_EDO_ID, AGL_OBSERVER_EDO_ID])
 
 
 if __name__ == "__main__":

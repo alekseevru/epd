@@ -37,6 +37,8 @@ AGM_INN = "7817137260"
 AGS_INN = "7814858496"
 AGRL_INN = "5047295775"
 AGRL_OBSERVER_EDO_ID = "2BM-5047295775-504701001-202407291203261433841"
+# ООО АГЛ, ИНН 9703246389; second observer for the AGM/AGS rule.
+AGL_OBSERVER_EDO_ID = "2BM-9703246389-770301001-202604280909508359030"
 AGS_DETAILS = {
     "inn": AGS_INN,
     "kpp": "781401001",
@@ -716,9 +718,10 @@ class Generator:
         if any(clean((ctx.get(role) or {}).get("inn")) in {AGM_INN, AGS_INN} for role in ("client", "consignee")):
             agrl = self.catalogs.company(inn=AGRL_INN)
             observer_id = self.catalogs.edo_id(agrl) or AGRL_OBSERVER_EDO_ID
-            observer = ET.Element("ИдПолИной")
-            observer.text = observer_id
-            root.insert(0, observer)
+            for index, participant_id in enumerate(dict.fromkeys([observer_id, AGL_OBSERVER_EDO_ID])):
+                observer = ET.Element("ИдПолИной")
+                observer.text = participant_id
+                root.insert(index, observer)
         now = datetime.now()
         # В порожней ЭТрН титул 3 подписывает ТАГЛЕКС, поэтому он всегда
         # является грузополучателем. От контейнерного стока берём только
@@ -744,7 +747,7 @@ class Generator:
             observer.text = client_edo
             root.insert(0, observer)
         file_id = (
-            f"ON_TRNACLGROT_{ctx['carrier_edo']}_{consignee_edo}_{TAGLEX['edo']}_{1 if add_client_observer else 0}_"
+            f"ON_TRNACLGROT_{ctx['carrier_edo']}_{consignee_edo}_{TAGLEX['edo']}_{1 if root.findall('ИдПолИной') else 0}_"
             f"{ctx['date']:%Y%m%d}_{uuid.uuid4()}"
         )
         root.set("ИдФайл", file_id)
