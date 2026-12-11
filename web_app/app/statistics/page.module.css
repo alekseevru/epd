@@ -61,3 +61,58 @@
 .backlogChartColumn span{display:block;height:100%;background:var(--ocean)}
 .backlogChartColumn .backlogChartOrange{background:var(--orange)}
 .backlogChart li small{display:block;margin-top:6px;white-space:nowrap;font-size:11px}
+/* Approved portal visual system; data and action handlers remain on the live pages. */
+.shell{--fog:#fcf6f1;--orange:#d16d35;--ocean:#295d72;--deep:#152631;background:#fcf6f1;color:var(--deep);font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5}
+.shell button,.shell input,.shell select,.shell textarea{font-family:inherit}
+.shell button{border-radius:10px}
+.shell button:disabled{cursor:not-allowed}
+.shell :focus-visible{outline:3px solid #d16d35;outline-offset:3px}
+.topbar{height:auto;min-height:76px;padding:12px 32px;background:#152631;box-shadow:none}
+.topbar nav a{font-size:13px;font-weight:600}
+.content{width:min(1500px,100%);padding:36px 32px 64px;margin:0 auto}
+.heading h1{font-size:clamp(28px,3vw,38px);font-weight:500;letter-spacing:-.025em}
+.heading p{font-size:14px;color:#516875}
+.heading small{font-size:11px;font-weight:700}
+.heading button,.refresh{background:var(--ocean);font-size:13px;font-weight:600}
+.toolbar,.table,.tableWrap,.listPanel,.generator{box-shadow:none;border-color:#e4cec0;background:#fffefd;border-radius:16px}
+.table th,.tableWrap th{font-size:11px;letter-spacing:.025em}
+.table td,.tableWrap td{font-size:13px}
+.tabs button{font-size:13px;font-weight:600}
+.tabs .tabActive{background:var(--deep);border-color:var(--deep)}
+@media(max-width:1024px){.topbar{flex-wrap:wrap;padding:12px 20px}.topbar nav{order:3;flex:0 0 100%;max-width:100%;margin:0;overflow-x:auto}}
+@media(max-width:768px){.content{padding:24px 16px 48px}.topbar{padding:12px 16px}.heading{flex-wrap:wrap;gap:16px}.heading button{max-width:100%}}
+@media(prefers-reduced-motion:reduce){.shell *{scroll-behavior:auto;transition:none}}
+
+.audienceSwitch{gap:4px;padding:4px;width:max-content;max-width:100%;background:#eaf0f1;border-radius:12px;flex-wrap:wrap}
+.audienceSwitch button{border:0;background:transparent;padding:12px 16px;font-size:13px;font-weight:600;color:#526b77}
+.audienceSwitch .on{background:#fffefd;color:var(--deep);box-shadow:0 1px 5px #15263112}
+.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.metrics article,.weeklyCard,.dynamicsCard,.carrierSection{background:#fffefd;border-color:#e4cec0;border-radius:16px;box-shadow:none}
+.metrics strong{font-size:30px;font-weight:600}
+.weeklyCard h2,.dynamicsCard h2,.carrierSection h2{font-size:20px;font-weight:500}
+.weeklyOverview{gap:16px}
+.weeklyOverview>div{border:0;background:#f5f6f3;border-radius:12px;padding:20px}
+.weeklyOverview strong{font-size:28px;font-weight:600}
+.weeklyDetails{margin-top:16px}
+.weeklyDetails summary{font-weight:500;padding:8px 0}
+.charts{display:none}
+.backlogCarrier{background:transparent;border:0;border-bottom:1px solid #eee2da;padding:18px 16px}
+.backlogCarrierActive{background:#e8f1f3;box-shadow:inset 3px 0 var(--ocean)}
+.backlogBars{display:grid}
+.backlogClient{border:0!important;padding-top:20px;padding-bottom:20px;row-gap:12px}
+.backlogClient details{border:0!important}
+.backlogTripDetails>div{border:0;padding:10px 0}
+.backlogClientHead{font-size:11px}
+.backlogChart{border-color:#e4cec0;box-shadow:none}
+.expandButton{font-weight:500;text-align:left}
+.documentItem{border-top:0;margin-top:8px;border-radius:8px;padding:14px}
+.carrierRow{cursor:default}
+.percentCell strong{font-weight:500}
+.archivePanel{margin-top:24px;padding:24px;border:1px solid #e4cec0;border-radius:16px;background:#fffefd}
+.archivePanel summary{cursor:pointer;font-size:18px}
+.archivePanel p{color:#516875}
+.archivePanel article{display:flex;align-items:center;gap:24px;flex-wrap:wrap;padding:16px 0}
+.archivePanel article>div{flex:1;min-width:220px}
+.archivePanel small{display:block;color:#516875}
+.archivePanel a{color:var(--ocean);text-underline-offset:3px;overflow-wrap:anywhere}
+@media(max-width:768px){.metrics,.weeklyOverview{grid-template-columns:1fr}.audienceSwitch{width:100%}.audienceSwitch button{flex:1}.backlogLayout{grid-template-columns:1fr}.backlogCarriers{max-height:300px;overflow-y:auto;border-right:0;border-bottom:1px solid #e4cec0}.backlogClients{overflow:auto}.archivePanel{padding:16px}}

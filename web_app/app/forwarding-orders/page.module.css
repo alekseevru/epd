@@ -7,3 +7,24 @@
 .heading{display:flex;align-items:flex-start;justify-content:space-between;gap:20px}.refresh{padding:11px 16px;border:0;border-radius:9px;background:var(--orange);color:#fff;font-weight:800;cursor:pointer}.refresh:disabled{opacity:.55;cursor:wait}.tabs{display:flex;gap:8px;margin:24px 0 14px}.tabs button{padding:11px 16px;border:1px solid #b9ccd3;border-radius:10px;background:#fff;color:var(--ocean);font-weight:800;cursor:pointer}.tabs .tabActive{border-color:var(--ocean);background:var(--ocean);color:#fff}.tabs b{margin-left:6px;font-variant-numeric:tabular-nums}.listPanel{overflow:hidden;border:1px solid #ddcec3;border-radius:16px;background:#fffdfb}.listHeader{display:flex;align-items:end;justify-content:space-between;gap:16px;padding:18px}.listHeader h2{margin:0;font-size:20px}.listHeader p{margin:5px 0 0;color:#51656d;font-size:12px}.listHeader label{width:min(310px,100%);display:flex;flex-direction:column;gap:5px}.listHeader label span{font-size:11px;font-weight:800}.listHeader input{padding:10px;border:1px solid #b9ccd3;border-radius:9px;font:inherit}.listPanel .table{border:0;border-top:1px solid #ddcec3;border-radius:0}.status{display:inline-block;padding:6px 9px;border-radius:7px;background:#edf3f4;color:var(--ocean);font-weight:700}.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.actions a{color:var(--ocean);font-weight:800;text-decoration:underline;text-underline-offset:3px}.actions button{background:var(--orange)}.generator{margin-top:22px;padding:17px;border:1px solid #ddcec3;border-radius:16px;background:#fffdfb}.generator summary{color:var(--ocean);font-weight:800;cursor:pointer}.generator>p{color:#51656d;font-size:12px}.generator .toolbar{margin-top:14px}.generator .table{margin-top:14px}.error{padding:12px;border-radius:9px;background:#fff0ed;color:#a43e35}.error a{color:var(--ocean);font-weight:800}.shell :focus-visible{outline:2px solid var(--orange);outline-offset:2px}
 @media(max-width:700px){.heading,.listHeader{align-items:stretch;flex-direction:column}.tabs button{flex:1}.listHeader label{width:100%}}
 .missingDeparture{margin:16px 0;padding:16px;border:1px solid #d96d38;border-radius:10px;background:#fff5ec;color:#243b45}.missingDeparture h3{margin:0 0 8px;font-size:17px}.missingDeparture p{margin:6px 0}.missingDeparture>div{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0}.missingDeparture label{display:flex;flex-direction:column;gap:5px;font-weight:700}.missingDeparture input{padding:9px;border:1px solid #b9ccd3;border-radius:8px;font:inherit}.missingDeparture button{margin-right:8px}.missingDeparture .cancelDeparture{background:#fff;color:var(--ocean);border:1px solid #b9ccd3}.missingDeparture small{display:block;margin-top:10px;color:#51656d}
+/* Approved portal visual system; data and action handlers remain on the live pages. */
+.shell{--fog:#fcf6f1;--orange:#d16d35;--ocean:#295d72;--deep:#152631;background:#fcf6f1;color:var(--deep);font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5}
+.shell button,.shell input,.shell select,.shell textarea{font-family:inherit}
+.shell button{border-radius:10px}
+.shell button:disabled{cursor:not-allowed}
+.shell :focus-visible{outline:3px solid #d16d35;outline-offset:3px}
+.topbar{height:auto;min-height:76px;padding:12px 32px;background:#152631;box-shadow:none}
+.topbar nav a{font-size:13px;font-weight:600}
+.content{width:min(1500px,100%);padding:36px 32px 64px;margin:0 auto}
+.heading h1{font-size:clamp(28px,3vw,38px);font-weight:500;letter-spacing:-.025em}
+.heading p{font-size:14px;color:#516875}
+.heading small{font-size:11px;font-weight:700}
+.heading button,.refresh{background:var(--ocean);font-size:13px;font-weight:600}
+.toolbar,.table,.tableWrap,.listPanel,.generator{box-shadow:none;border-color:#e4cec0;background:#fffefd;border-radius:16px}
+.table th,.tableWrap th{font-size:11px;letter-spacing:.025em}
+.table td,.tableWrap td{font-size:13px}
+.tabs button{font-size:13px;font-weight:600}
+.tabs .tabActive{background:var(--deep);border-color:var(--deep)}
+@media(max-width:1024px){.topbar{flex-wrap:wrap;padding:12px 20px}.topbar nav{order:3;flex:0 0 100%;max-width:100%;margin:0;overflow-x:auto}}
+@media(max-width:768px){.content{padding:24px 16px 48px}.topbar{padding:12px 16px}.heading{flex-wrap:wrap;gap:16px}.heading button{max-width:100%}}
+@media(prefers-reduced-motion:reduce){.shell *{scroll-behavior:auto;transition:none}}

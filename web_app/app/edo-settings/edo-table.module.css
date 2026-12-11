@@ -9,3 +9,6 @@
 .detailRow td > div > label small{overflow:visible;white-space:normal;text-overflow:clip;overflow-wrap:anywhere;font-size:11px;line-height:1.4}
 .detailRow td > div > label em{grid-column:2;overflow-wrap:anywhere;line-height:1.4}
 @media(max-width:760px){.detailRow td > div{grid-template-columns:1fr}}
+.idCell{min-width:300px;max-width:none;white-space:normal;overflow:visible;overflow-wrap:anywhere}
+.idCell .secondary{font-size:12px;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;color:#426170}
+.table{min-width:1100px}

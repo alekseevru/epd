@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
-import appPackage from "../../package.json";
+import PortalHeader from "../portal-header";
 import SignDialog from "../control/sign-dialog";
 import styles from "./page.module.css";
 import {readForwardingResponse} from "../forwarding-response";
@@ -34,7 +34,7 @@ export default function ForwardingOrders(){
     }catch(error){setMessage(error instanceof Error?error.message:"Ошибка формирования");}finally{setBusy("");}
   };
   return <main className={styles.shell}>
-    <header className={styles.topbar}><div style={{background:"transparent"}}><img src="/agr-logo.png" alt="Логотип АГР" width={40} height={40} style={{display:"block",objectFit:"contain"}}/></div><strong>Создание ЭПД <small>версия {appPackage.version}</small></strong><nav><a href="/workspace">Создание документов</a><a className={styles.active} href="/forwarding-orders">Поручения экспедиторам</a><a href="/control">Контроль подписания</a><a href="/statistics">Статистика</a><a href="/edo-settings">Настройки ID ЭДО</a></nav></header>
+    <PortalHeader current="/forwarding-orders"/>
     <section className={styles.content}>
       <header className={styles.heading}><div><h1>Поручения экспедиторам</h1><p>Входящие и исходящие документы Контура. Готовые титулы можно подписать из сервиса.</p></div><button className={styles.refresh} onClick={()=>void loadDocuments(true)} disabled={documentsLoading}>{documentsLoading?"Обновляем…":"Обновить"}</button></header>
       {documentsError&&<p className={styles.error} role="alert">{documentsError} <a href="/api/kontur/login?returnTo=/forwarding-orders">Войти в Контур</a></p>}
