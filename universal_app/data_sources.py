@@ -330,6 +330,16 @@ class Catalogs:
         key = normalize_name(name)
         if not key:
             return None
+        # Explicit OPS mapping: the station alias uses this particular TMS
+        # infrastructure object, not another similarly named Yanino site.
+        alias_key = normalize_name(re.sub(r"^\s*\(RU\)\s*", "", clean(name), flags=re.I))
+        if alias_key == normalize_name("Заневский Пост"):
+            target = [row for row in self.points
+                      if clean(row.get("Номер записи")) == "20468"
+                      and clean(row.get("ИНН")) == "7813173683"]
+            # Do not silently fall back to another station if the required
+            # object is absent from an old/incomplete reference export.
+            return target[0] if len(target) == 1 else None
         ranked = []
         for row in self.points:
             fields = (row.get("Номер склада и название"), row.get("Название"), row.get("Название (англ)"))
