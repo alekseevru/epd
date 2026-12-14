@@ -111,6 +111,8 @@ class Generator(BaseGenerator):
         root = ET.fromstring(content)
         info = root.find("Документ/СодИнфГО")
         _set_legal(info.find("СвГО"), ctx["carrier"])
+        from xml_generator import _set_loading_shipper
+        _set_loading_shipper(info.find("СвПогруз"), ctx["carrier"])
         _set_legal(info.find("СвЗак"), TAGLEX)
         _set_contract(info.find("СвЗак"), ctx.get("carrier_contract"), (TAGLEX["inn"], ctx["carrier"]["inn"]))
         carrier = info.find("СвПер")

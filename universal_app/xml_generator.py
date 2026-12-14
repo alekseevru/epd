@@ -93,7 +93,7 @@ KNOWN_POINT_PARTY_DETAILS_BY_INN = {
 
 ADDRESS_PART_PATTERNS = {
     "Индекс": r"(?<!\d)(\d{6})(?!\d)",
-    "Дом": r"(?:^|[,;]\s*|\s)(?:дом\b|д\.?)\s*(?:№\s*)?(\d[\w/-]*)",
+    "Дом": r"(?:^|[,;]\s*|\s)(?:дом\b|д\.?|здание\b)\s*(?:№\s*)?(\d[\w/-]*)",
     "Корпус": r"(?:^|[,;]\s*|\s)(?:корпус\b|корп\.|корп(?=\s)|к\.|к(?=\s)|строение\b|стр\.|стр(?=\s))\s*([\w\-/]+)(?=\s*[,;]|$)",
     "Кварт": r"(?:^|[,;]\s*|\s)(?:кв(?:артира)?\.?|помещ(?:ение)?\.?)\s*([\w\-/]+)",
 }
@@ -305,7 +305,7 @@ def address_attributes(text: str) -> dict:
 
     city_match = re.search(r"(?:^|[,;]\s*)(?:город\b|г\.(?!\s*п\.)|г\s)\s*([^,;]+)", text, re.IGNORECASE)
     if city_match:
-        attrs["Город"] = clean(city_match.group(1))[:50]
+        attrs["Город"] = re.split(r"\s+(?=г\.\s*п\.)", clean(city_match.group(1)), maxsplit=1, flags=re.I)[0][:50]
     district_match = re.search(r"(?:^|[,;]\s*)р(?:айон|-н)\.?\s*([^,;]+)", text, re.IGNORECASE)
     if district_match:
         attrs["Район"] = clean(district_match.group(1))[:50]
@@ -315,6 +315,8 @@ def address_attributes(text: str) -> dict:
     locality_parts = re.findall(r"(?:^|[,;]\s*)((?:деревня\b|д\.(?=\s*[А-Яа-яЁё])|село\b|с\.(?=\s*[А-Яа-яЁё])|пос[её]лок\b|п\.(?=\s*[А-Яа-яЁё])|г\.\s*п\.|р\.\s*п\.)\s*[^,;]+)", text, re.I)
     if locality_parts:
         attrs["НаселПункт"] = ", ".join(dict.fromkeys(clean(x) for x in locality_parts))[:50]
+    elif re.search(r"\bг\.\s*п\.\s*([^,;]+)", text, re.I):
+        attrs["НаселПункт"] = "г.п. " + clean(re.search(r"\bг\.\s*п\.\s*([^,;]+)", text, re.I).group(1))[:45]
 
     parts = [clean(part) for part in re.split(r"[,;]", text) if clean(part)]
     house_part_index = next(
@@ -338,7 +340,7 @@ def address_attributes(text: str) -> dict:
         street = street_candidates[-1]
     else:
         street = re.sub(r"(?<!\d)\d{6}(?!\d)", "", text).strip(" ,")
-    street_part = next((part for part in parts if re.search(r'(?:^|\s)(?:ул(?:ица)?\.?|ш(?:оссе)?\.?|пр-кт|проспект|пр-д|проезд|пер(?:еулок)?\.?|квартал|площадка|площадь|пл\.?)(?:\s|$)', part, re.I)), '')
+    street_part = next((part for part in parts if re.search(r'(?:^|\s)(?:ул(?:ица)?\.?|ш(?:оссе)?\.?|пр-кт|проспект|пр-д|проезд|пер(?:еулок)?\.?|квартал|площадка|площадь|въезд|пл\.?)(?:\s|$)', part, re.I)), '')
     territory = next((part for part in parts if re.search(r'\bгавань\b', part, re.I)), '')
     if street_part and territory and territory != street_part and len(f"{territory}, {street_part}") <= 50:
         street_part = f"{territory}, {street_part}"
@@ -381,6 +383,22 @@ def address_attributes(text: str) -> dict:
     if "Индекс" not in attrs and "пресненск" in lowered and re.search(r"\b2\b", lowered):
         attrs["Индекс"] = "123112"
     return attrs
+
+
+def _set_loading_shipper(loading: ET.Element, shipper: dict):
+    """Keep the loading-party reference consistent with the actual consignor."""
+    party_node = loading.find("СвЛицПогрГр")
+    if party_node is None:
+        return
+    inn = clean(shipper.get("inn"))
+    if not re.fullmatch(r"\d{10}|\d{12}", inn) or not clean(shipper.get("name")):
+        raise ValueError("Не заполнены название и ИНН грузоотправителя. Проверьте реквизиты до формирования ЭТрН.")
+    party_node.set("СовпГОП", "1")
+    reference = party_node.find("ИдентРекГО")
+    if reference is None:
+        reference = ET.SubElement(party_node, "ИдентРекГО")
+    reference.clear()
+    ET.SubElement(reference, "ИННФЛ" if len(inn) == 12 else "ИННЮЛ").text = inn
 
 
 def _set_address(wrapper: ET.Element | None, text: str, child_name: str = "АдрРФ", gar: dict | None = None):
@@ -692,7 +710,7 @@ class Generator:
             "delivery": point_address(delivery_point, delivery_name),
             "loading_owner": point_owner(loading_point),
             "delivery_owner": point_owner(delivery_point),
-            "loading_point_found": bool(loading_point) or is_ags(loading_name) or is_agm_shushary(loading_name),
+            "loading_point_found": (bool(loading_point) and bool(address_attributes(point_address(loading_point, loading_name)).get("КодРегион"))) or is_ags(loading_name) or is_agm_shushary(loading_name),
             "delivery_point_found": bool(delivery_point) or is_ags(delivery_name) or is_agm_shushary(delivery_name),
             "delivery_datetime": _as_datetime(value(row, "Планируемая дата доставки на склад", "Плановая дата доставки на склад", "Плановая дата прибытия", "Последняя план дата прибытия", "ETA (план дата прибытия)"), datetime.combine(trip_date, time(9))),
             "planned_arrival_datetime": _as_datetime(value(row, "Плановая дата прибытия", "Последняя план дата прибытия", "ETA (план дата прибытия)"), _as_datetime(value(row, "Планируемая дата доставки на склад", "Плановая дата доставки на склад"), datetime.combine(trip_date, time(17)))),
@@ -867,6 +885,7 @@ class Generator:
         physical_loading = ctx["delivery"] if empty else ctx["loading"]
         _set_address(loading.find("ФАдресПогр"), physical_loading, "АдресРФ")
         loading_person = loading.find("СвЛицПогрГр/РабЛицПогрГр")
+        _set_loading_shipper(loading, TAGLEX)
         if loading_person is not None:
             loading_person.set("Должность", "Сотрудник")
             loading_person.find("ФИО").attrib = _fio(ctx["user"])

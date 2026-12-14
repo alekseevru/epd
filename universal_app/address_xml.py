@@ -31,6 +31,18 @@ def known_gar(text):
 
 
 def append_gar(wrapper, gar):
+    # GAR may put a planning territory into Street.Name. Keep the two
+    # components separate instead of exporting an overlong RussianAddress.Street.
+    street = gar.get('Street') or {}
+    street_name = str(street.get('Name') or '')
+    separated = re.split(r',\s*(?:тер\.?|территория)\s+', street_name, maxsplit=1, flags=re.I)
+    if len(separated) == 2 and not gar.get('PlanningStructure'):
+        gar = {**gar, 'Street': {**street, 'Name': separated[0].strip()},
+               'PlanningStructure': {'Abbreviation': 'тер.', 'Name': separated[1].strip()}}
+    street = gar.get('Street') or {}
+    formatted_street = ' '.join(filter(None, (street.get('Abbreviation'), street.get('Name'))))
+    if len(formatted_street) > 50:
+        raise ValueError('Название улицы в адресе длиннее 50 символов. Разделите улицу и территорию объекта в справочнике адресов.')
     attrs = {'ИдНом': str(gar['FiasId'])}
     if gar.get('ZipCode'):
         attrs['Индекс'] = str(gar['ZipCode'])
