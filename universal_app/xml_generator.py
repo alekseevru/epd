@@ -401,11 +401,14 @@ def _set_loading_shipper(loading: ET.Element, shipper: dict):
     ET.SubElement(reference, "ИННФЛ" if len(inn) == 12 else "ИННЮЛ").text = inn
 
 
-def _set_address(wrapper: ET.Element | None, text: str, child_name: str = "АдрРФ", gar: dict | None = None):
+def _set_address(wrapper: ET.Element | None, text: str, child_name: str = "АдрРФ", gar: dict | None = None, free_form: bool = False):
     if wrapper is None:
         return
     for child in list(wrapper):
         wrapper.remove(child)
+    if free_form:
+        ET.SubElement(wrapper, "АдрИнф", {"КодСтр":"643", "АдрТекст":text})
+        return
     if complete_gar(text, gar):
         append_gar(wrapper, gar)
         return
@@ -706,7 +709,8 @@ class Generator:
             "weight": clean(value(row, "Вес брутто")) or "0",
             "seals": ", ".join(dict.fromkeys(filter(None, [clean(value(row, "Номер пломбы")), clean(value(row, "Номер пломбы 2"))]))),
             "seal_numbers": list(dict.fromkeys(filter(None, [clean(value(row, "Номер пломбы")), clean(value(row, "Номер пломбы 2"))]))),
-            "loading": point_address(loading_point, loading_name),
+            "loading": "Российская Федерация, Ленинградская область, Всеволожский р-н, гп. Янино-1" if clean((loading_point or {}).get("ИНН")) == "7813173683" else point_address(loading_point, loading_name),
+            "loading_free_form": clean((loading_point or {}).get("ИНН")) == "7813173683",
             "delivery": point_address(delivery_point, delivery_name),
             "loading_owner": point_owner(loading_point),
             "delivery_owner": point_owner(delivery_point),
@@ -883,7 +887,7 @@ class Generator:
         loading.set("ФДатВрУбыт", _epd_datetime(actual_departure + timedelta(hours=1)))
         loading.set("МасБрутОтгр", "0" if empty else ctx["weight"])
         physical_loading = ctx["delivery"] if empty else ctx["loading"]
-        _set_address(loading.find("ФАдресПогр"), physical_loading, "АдресРФ")
+        _set_address(loading.find("ФАдресПогр"), physical_loading, "АдресРФ", free_form=bool(ctx.get("loading_free_form")) and not empty)
         loading_person = loading.find("СвЛицПогрГр/РабЛицПогрГр")
         _set_loading_shipper(loading, TAGLEX)
         if loading_person is not None:
@@ -954,11 +958,11 @@ class Generator:
         gar_addresses = dict(ctx.get("gar_addresses") or {})
         for role in ('loading', 'delivery'):
             gar_addresses[role] = known_gar(ctx[role]) or gar_addresses.get(role)
-        _set_address(point.find("АдрПунктПод/Адрес"), ctx["loading"], gar=gar_addresses.get("loading"))
+        _set_address(point.find("АдрПунктПод/Адрес"), ctx["loading"], gar=gar_addresses.get("loading"), free_form=bool(ctx.get("loading_free_form")))
         route_points = info.findall("АдрПункт")
         route_points[0].set("ДатВрОпер", _epd_datetime(start))
         route_points[1].set("ДатВрОпер", _epd_datetime(finish))
-        _set_address(route_points[0].find("АдресПункт/Адрес"), ctx["loading"], gar=gar_addresses.get("loading"))
+        _set_address(route_points[0].find("АдресПункт/Адрес"), ctx["loading"], gar=gar_addresses.get("loading"), free_form=bool(ctx.get("loading_free_form")))
         _set_address(route_points[1].find("АдресПункт/Адрес"), ctx["delivery"], gar=gar_addresses.get("delivery"))
         # Никогда не оставляем владельца из образца XML (Янино).
         for route_point in route_points:
