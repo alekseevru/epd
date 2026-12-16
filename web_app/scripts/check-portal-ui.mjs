@@ -29,7 +29,7 @@ await page.route("**/api/**",async route=>{
   else if(url.pathname==="/api/kontur/status")result={configured:true,connected:true,boxId:"test"};
   else if(url.pathname==="/api/trips/search")result={items:[{container:"FESU5461204",recordId:"1",recordCount:1,cargo:{"Клиент":"Клиент","Место доставки на склад":"Склад клиента"},auto:{"Номер автомашины":"Х934АН198","Номер прицепа":"АВ123478","Исполнитель":pending.carrier,"Грузополучатель":"Получатель","Типы грузовых единиц":"1x40HC","Плановая дата отправления":"2026-10-22T09:00:00Z"},transportMode:"container",truckOwnership:"Аренда",trailerOwnership:"Аренда"}]};
   else if(url.pathname==="/api/edo-options")result={parties:["client","consignee","carrier"].map(role=>({role,key:role,name:role==="client"?"Клиент":role==="carrier"?pending.carrier:"Получатель",selectedId:edoId,selectionSource:"manual",options:[{id:edoId,operator:"Диадок",boxId:"test",history:null}]}))};
-  else if(url.pathname==="/api/edo-directory")result={parties:[{name:'ООО "Таглекс"',inn:"7734515704",kpp:"775050001",key:"taglex",selectedId:edoId,selectionSource:"manual",options:[{id:edoId,operator:"Диадок",boxId:"test",history:null}]}]};
+  else if(url.pathname==="/api/edo-directory")result={parties:[{name:'ООО "Таглекс"',inn:"7734515704",kpp:"772501001",key:"taglex",selectedId:edoId,selectionSource:"manual",options:[{id:edoId,operator:"Диадок",boxId:"test",history:null}]}]};
   else if(url.pathname==="/api/kontur/signing-control")result={items:[],generatedAt:new Date().toISOString(),connected:true,source:"kontur"};
   else result={items:[],employees:[],parties:[]};
   await route.fulfill({json:result});

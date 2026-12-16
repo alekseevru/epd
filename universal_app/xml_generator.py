@@ -13,7 +13,7 @@ from data_sources import Catalogs, clean, normalize_name, value, vehicle_ownersh
 from address_xml import append_gar, complete_gar, known_gar
 
 TAGLEX = {
-    "name": 'ООО "ТАГЛЕКС"', "inn": "7734515704", "kpp": "775050001",
+    "name": 'ООО "ТАГЛЕКС"', "inn": "7734515704", "kpp": "772501001",
     "ogrn": "1047796634786",
     "phone": "+7 (495) 775-07-39",
     "address": "115114, Город Москва, пр-д Жуков, д. 8, помещ. 8/205",

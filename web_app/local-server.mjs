@@ -12,7 +12,7 @@ import { isTmsApiConfigured, resolveTmsCredentials } from "./tms-credentials.mjs
 import { konturDocumentUrl, logisticsIdFromCustomData, verifiedForwardingUrl } from "./kontur-document-links.mjs";
 import { assertDraftTransferAllowed, draftMessageToPost, savedDraftDocument } from "./kontur-draft.mjs";
 import { loadMonthlyDocuments } from "./statistics-pagination.mjs";
-import {deliveredTrips,tripStatistics} from "./trip-statistics.mjs";
+import {deliveredTrips,backlogTrips} from "./trip-statistics.mjs";
 import { hasWeeklySnapshot, mondayKey, recordWeeklyStatistics } from "./statistics-weekly.mjs";
 import { isCarrierTitle4Signed } from "./statistics-title4.mjs";
 import { forwardingDirection } from "./kontur-document-direction.mjs";
@@ -316,11 +316,11 @@ const runCounteragentSync=onProgress=>{if(!counteragentSyncPromise)counteragentS
 let signingControlCache={expiresAt:0,value:null};
 let forwardingOrdersCache={expiresAt:0,value:null};
 const statisticsCache=new Map();
-import {timingEvidence} from "./timings.mjs";
+import {timingEvidence,buildTimings} from "./timings.mjs";
 const statisticsLatestFile=path.join(cacheRoot,"statistics-latest.json");
 const weeklyStatisticsFile=path.join(cacheRoot,"statistics-weekly.json");
 let statisticsLatest=null,statisticsRefreshPromise=null,statisticsRefreshError="",statisticsRefreshAttempt=0;
-try{const saved=JSON.parse(fs.readFileSync(statisticsLatestFile,"utf8"));if(saved.statisticsVersion===11&&Array.isArray(saved.items)&&Array.isArray(saved.tmsTrips)&&saved.items.every(item=>typeof item.carrierTitle4Signed==="boolean"))statisticsLatest=saved;}catch{}
+try{const saved=JSON.parse(fs.readFileSync(statisticsLatestFile,"utf8"));if(saved.statisticsVersion===12&&Array.isArray(saved.items)&&Array.isArray(saved.tmsTrips)&&saved.items.every(item=>typeof item.carrierTitle4Signed==="boolean"))statisticsLatest=saved;}catch{}
 const startStatisticsRefresh=()=>{
   if(statisticsRefreshPromise)return;
   statisticsRefreshAttempt=Date.now();statisticsRefreshError="";
@@ -335,10 +335,10 @@ const ensureMondayStatisticsSnapshot=()=>{
   if(hasWeeklySnapshot(weeklyStatisticsFile)||statisticsRefreshPromise||Date.now()-statisticsRefreshAttempt<5*60_000)return;
   startStatisticsRefresh();
 };
-const loadTmsActualTrips=(excluded,resolve)=>{
+const loadTmsRows=()=>{
   const source=path.join(cacheRoot,"auto.json");
   if(!fs.existsSync(source))throw new Error("Обновите данные ТТН/CMR TMS");
-  return deliveredTrips(JSON.parse(fs.readFileSync(source,"utf8")),excluded,resolve);
+  return JSON.parse(fs.readFileSync(source,"utf8"));
 };
 async function loadDocumentStatistics(month,force=false){
   const currentMonth=new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",timeZone:"Europe/Moscow"}).format(new Date());
@@ -360,24 +360,14 @@ async function loadDocumentStatistics(month,force=false){
   const signedTitle4ByMessage=new Map();
   for(const document of unique){const signed=isCarrierTitle4Signed(flowById.get(`${document.MessageId}:${document.EntityId}`));signedTitle4ByMessage.set(document.MessageId,signedTitle4ByMessage.get(document.MessageId)===true||signed);}
   for(const item of items.filter(Boolean))item.carrierTitle4Signed ||= !item.isForwarded&&signedTitle4ByMessage.get(item.messageId)===true;
-
-  const excluded=new Set();
-  const trips=loadTmsActualTrips(excluded,resolveWaybillIdentity);
-  const {items:matched,tmsTrips:allTrips,timings}=tripStatistics(trips,items.filter(Boolean));
-  const archiveCards=new Map();
-  for(const item of items.filter(Boolean)){
-    const id=item.logisticsId||item.evidence.key;
-    const {evidence,...card}=item;
-    const previous=archiveCards.get(id);
-    if(!previous){archiveCards.set(id,card);continue;}
-    previous.businessIdentity ||= card.businessIdentity;
-    for(const flag of ["carrierTitle2Signed","consigneeTitle3Signed","carrierTitle4Signed"])previous[flag] ||= card[flag];
-  }
-  const deliveryMonths=new Map(timings.flatMap(t=>t.chain.map(c=>[c.id,t.date.slice(0,7)])));
-  const archive=classifyDuplicateWaybills([...archiveCards].filter(([id])=>deliveryMonths.has(id))
-    .map(([id,item])=>({...item,month:deliveryMonths.get(id)}))).filter(i=>i.archiveReplacements?.length);
-  const weekly=recordWeeklyStatistics(weeklyStatisticsFile,{items:matched,tmsTrips:allTrips},new Date(),excluded);
-  const value={statisticsVersion:11,timings,archive,generatedAt:new Date().toISOString(),fromMonth:"2026-09",items:matched.filter(item=>month==="all"||item.month===month),tmsTrips:allTrips.filter(item=>month==="all"||item.month===month),weekly};statisticsCache.set(cacheKey,{expiresAt:Date.now()+10*60_000,value});return value;
+  const rows=loadTmsRows(),expeditionOnlyIds=new Set();
+  const timings=buildTimings(deliveredTrips(rows,expeditionOnlyIds,resolveWaybillIdentity),items.filter(Boolean));
+  const merged=new Map();for(const item of items.filter(Boolean)){const hasStableNumber=item.number&&!/^(?:б\/н|Без номера)$/iu.test(item.number),logicalKey=item.logisticsId||(hasStableNumber?`${item.month}:${item.number}`:item.messageId);const current=merged.get(logicalKey);if(!current){merged.set(logicalKey,item);continue;}if(!current.businessIdentity&&item.businessIdentity)current.businessIdentity=item.businessIdentity;current.title1or2Signed=current.title1or2Signed||item.title1or2Signed;current.carrierTitle2Signed=current.carrierTitle2Signed||item.carrierTitle2Signed;current.consigneeTitle3Signed=current.consigneeTitle3Signed||item.consigneeTitle3Signed;if(current.carrier==="Не указано"&&item.carrier!=="Не указано")current.carrier=item.carrier;if(current.consignee==="Не указано"&&item.consignee!=="Не указано")current.consignee=item.consignee;if(current.deliveryTimestamp===null&&item.deliveryTimestamp!==null){current.deliveryTimestamp=item.deliveryTimestamp;current.deliveryDate=item.deliveryDate;}if(current.number==="Без номера"&&item.number!=="Без номера")current.number=item.number;current.containers=[...new Set([...current.containers,...item.containers])];}
+  for(const item of items.filter(Boolean)){const hasStableNumber=item.number&&!/^(?:б\/н|Без номера)$/iu.test(item.number),logicalKey=item.logisticsId||(hasStableNumber?`${item.month}:${item.number}`:item.messageId);const current=merged.get(logicalKey);current.carrierTitle4Signed ||= item.carrierTitle4Signed;}
+  const now=Date.now(),completed=classifyDuplicateWaybills([...merged.values()]).filter(item=>item.deliveryTimestamp!==null&&item.deliveryTimestamp<=now).map(({logisticsId,deliveryTimestamp,evidence,...item})=>item);
+  const allTrips=backlogTrips(rows,completed);
+  const weekly=recordWeeklyStatistics(weeklyStatisticsFile,{items:completed,tmsTrips:allTrips},new Date(),expeditionOnlyIds);
+  const value={statisticsVersion:12,timings,generatedAt:new Date().toISOString(),fromMonth:"2026-09",items:completed.filter(item=>month==="all"||item.month===month),tmsTrips:allTrips.filter(item=>month==="all"||item.month===month),weekly};statisticsCache.set(cacheKey,{expiresAt:Date.now()+10*60_000,value});return value;
 }
 async function loadSigningControl(){
   const config=konturConfig();const accessToken=await getKonturAccessToken();const months=Math.max(1,Number(process.env.KONTUR_CONTROL_MONTHS||4));const from=new Date();from.setMonth(from.getMonth()-months);
