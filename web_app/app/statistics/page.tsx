@@ -14,7 +14,7 @@ type Item={
   carrierTitle2Signed:boolean;consigneeTitle3Signed:boolean;carrierTitle4Signed:boolean;
   number:string;containers:string[];deliveryDate:string;documentUrl:string|null;
 };
-type TmsTrip={match?:string;reviewReason?:string;id:string;month:string;carrier:string;client:string;consignee:string;container:string;actualDeliveryDate:string;etrnNumber:string|null;title2Signed:boolean;documentUrl:string|null};
+type TmsTrip={id:string;month:string;carrier:string;client:string;consignee:string;container:string;actualDeliveryDate:string;etrnNumber:string|null;title2Signed:boolean;documentUrl:string|null};
 type EntityRow={key:string;name:string;aliases:Set<string>;total:number;signed:number;documents:Item[];trips:TmsTrip[]};
 type WeekSnapshot={capturedAt:string;items:Item[];tmsTrips:TmsTrip[]};
 type Weekly={currentWeek:string;previousWeek:string;current?:WeekSnapshot;previous:WeekSnapshot|null};
@@ -38,7 +38,6 @@ export default function Statistics(){
   const [loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[error,setError]=useState(""),[warning,setWarning]=useState("");
   const [refreshKey,setRefreshKey]=useState(0);
   const lastRefreshKey=useRef(0),hasLoaded=useRef(false);
-  const [archive,setArchive]=useState<Item[]>([]);
   const [exporting,setExporting]=useState(false);
   const [exportingPdf,setExportingPdf]=useState(false);
   const [month,setMonth]=useState("all"),[expanded,setExpanded]=useState<string|null>(null);
@@ -70,7 +69,6 @@ export default function Statistics(){
           return;
         }
         since=result.generatedAt||"";
-        setArchive(result.archive||result.items||[]);
         hasLoaded.current=true;setItems(result.items||[]);setTmsTrips(result.tmsTrips||[]);setWeekly(result.weekly||null);setLoading(false);setRefreshing(Boolean(result.refreshing));setWarning(result.refreshError||"");
         setTiming({rows:(result.timings||[]).map((r:TripTiming)=>({...r,consignee:consigneeName(r.consignee)})),updated:result.generatedAt});
         if(result.refreshing)timer=setTimeout(()=>void load(),5000);
@@ -82,7 +80,7 @@ export default function Statistics(){
 
   const months=useMemo(()=>{const values:string[]=[];const [year,number]=currentMonth().split("-").map(Number);for(let cursor=new Date(year,number-1,1);cursor>=new Date(2026,8,1);cursor.setMonth(cursor.getMonth()-1))values.push(`${cursor.getFullYear()}-${String(cursor.getMonth()+1).padStart(2,"0")}`);return values;},[]);
   const selected=useMemo(()=>items.filter(item=>(month==="all"||item.month===month)&&isEligible(item,audience)),[items,month,audience]);
-  const archiveItems=useMemo(()=>archive.filter(item=>(month==="all"||item.month===month)&&item.archiveReplacements?.some(replacement=>replacement.title===(audience==="consignee"?3:audience==="carrier4"?4:2))),[archive,month,audience]);
+  const archiveItems=useMemo(()=>items.filter(item=>(month==="all"||item.month===month)&&item.archiveReplacements?.some(replacement=>replacement.title===(audience==="consignee"?3:audience==="carrier4"?4:2))),[items,month,audience]);
   const signedFlag=(item:Item)=>isTitleSigned(item,audience);
   const totals=useMemo(()=>{const signed=selected.filter(signedFlag).length;return {total:selected.length,signed,unsigned:selected.length-signed};},[selected,audience]);
   const circumference=2*Math.PI*46,signedPercent=totals.total?Math.round(totals.signed/totals.total*100):0;
@@ -92,7 +90,7 @@ export default function Statistics(){
     return periods.map(period=>{
       if(audience==="backlog"){
         const trips=selectedTrips.filter(item=>item.month===period);
-        return {month:period,total:trips.length,review:trips.filter(t=>t.match==="review").length,completed:trips.filter(item=>Boolean(item.etrnNumber)).length};
+        return {month:period,total:trips.length,completed:trips.filter(item=>Boolean(item.etrnNumber)).length};
       }
       const documents=selected.filter(item=>item.month===period);
       return {month:period,total:documents.length,completed:documents.filter(item=>isTitleSigned(item,audience)).length};
@@ -112,7 +110,7 @@ export default function Statistics(){
         const raw=backlogMode==="carrier"?trip.carrier:trip.consignee;
         const key=(backlogMode==="carrier"?entityKey(raw):consigneeKey(raw))||"НЕУКАЗАНО";
         const row=result.get(key)||{key,name:backlogMode==="carrier"?displayName(raw):consigneeName(raw),total:0,done:0,pending:0,previousPending:null};
-        row.total++;if(trip.etrnNumber)row.done++;else if(trip.match!=="review")row.pending++;result.set(key,row);
+        row.total++;if(trip.etrnNumber)row.done++;else row.pending++;result.set(key,row);
       }
       else for(const item of documents){
         if(!isEligible(item,audience))continue;
@@ -125,12 +123,12 @@ export default function Statistics(){
     };
     const currentItems=items,currentTrips=tmsTrips;
     const current=group(currentItems.filter(item=>month==="all"||item.month===month),currentTrips.filter(item=>month==="all"||item.month===month));
-    const hasComparablePrevious=Boolean(weekly?.previous)&&(audience!=="backlog"||weekly!.previous!.tmsTrips.every(t=>!!t.match))&&(audience!=="carrier4"||weekly!.previous!.items.every(item=>typeof item.carrierTitle4Signed==="boolean"));
+    const hasComparablePrevious=Boolean(weekly?.previous)&&(audience!=="carrier4"||weekly!.previous!.items.every(item=>typeof item.carrierTitle4Signed==="boolean"));
     const previous=hasComparablePrevious&&weekly?.previous?group(weekly.previous.items.filter(item=>month==="all"||item.month===month),weekly.previous.tmsTrips.filter(item=>month==="all"||item.month===month)):null;
     const keys=new Set([...current.keys(),...(previous?.keys()||[])]);
     return [...keys].map(key=>({...(current.get(key)||{key,name:previous?.get(key)?.name||"Не указано",total:0,done:0,pending:0,previousPending:null}),previousPending:previous?.get(key)?.pending??(previous?0:null)})).sort((a,b)=>b.pending-a.pending||a.name.localeCompare(b.name,"ru"));
   },[items,tmsTrips,weekly,month,audience,backlogMode]);
-  const comparablePrevious=Boolean(weekly?.previous)&&(audience!=="backlog"||weekly!.previous!.tmsTrips.every(t=>!!t.match))&&(audience!=="carrier4"||weekly!.previous!.items.every(item=>typeof item.carrierTitle4Signed==="boolean"));
+  const comparablePrevious=Boolean(weekly?.previous)&&(audience!=="carrier4"||weekly!.previous!.items.every(item=>typeof item.carrierTitle4Signed==="boolean"));
   const weekTotals=useMemo(()=>({total:weekRows.reduce((sum,row)=>sum+row.total,0),done:weekRows.reduce((sum,row)=>sum+row.done,0),pending:weekRows.reduce((sum,row)=>sum+row.pending,0),previousPending:comparablePrevious?weekRows.reduce((sum,row)=>sum+(row.previousPending||0),0):null}),[weekRows,comparablePrevious]);
   const selectedBacklogRow=backlogRows.find(row=>row.key===expanded)||backlogRows[0];
   const maxBacklogTrips=Math.max(1,...backlogRows.map(row=>row.trips.length));
@@ -140,12 +138,12 @@ export default function Statistics(){
     setExportingPdf(true);
     try{
       const {downloadBacklogPdf}=await import("./backlog-pdf");
-      const recipients=new Map<string,{label:string;total:number;completed:number;review:number}>();
+      const recipients=new Map<string,{label:string;total:number;completed:number}>();
       for(const trip of selectedTrips){
         const key=consigneeKey(trip.consignee);
-        const row=recipients.get(key)||{label:consigneeName(trip.consignee),total:0,completed:0,review:0};
+        const row=recipients.get(key)||{label:consigneeName(trip.consignee),total:0,completed:0};
         row.total++;
-        if(trip.etrnNumber)row.completed++;else if(trip.match==="review")row.review++;
+        if(trip.etrnNumber)row.completed++;
         recipients.set(key,row);
       }
       await downloadBacklogPdf(month==="all"?"С сентября 2026":monthName(month),
@@ -159,15 +157,15 @@ export default function Statistics(){
     try{
       const XLSX=await import("xlsx");
       const groupLabel=backlogMode==="consignee"?"Грузополучатели":"Перевозчики";
-      const summaryRows:(string|number)[][]=[["Период","Разрез","Контрагент","Рейсы TMS","С ЭТрН",`Backlog неделя ${weekly?.currentWeek||"текущая"}`,"Покрытие ЭТрН",`Backlog неделя ${weekly?.previousWeek||"прошлая"}`,"Изменение backlog","Изменение, %","Требуется сверка"]];
-      for(const row of backlogRows){const total=row.trips.length,review=row.trips.filter(t=>t.match==="review").length,withEtrn=row.trips.filter(trip=>Boolean(trip.etrnNumber)).length,previous=weekRows.find(item=>item.key===row.key)?.previousPending;summaryRows.push([month==="all"?"С сентября 2026":month,groupLabel,row.name,total,withEtrn,total-withEtrn-review,total?withEtrn/total:0,previous??"",previous===null||previous===undefined?"":total-withEtrn-review-previous,previous===null||previous===undefined||previous===0?"":(total-withEtrn-review-previous)/previous,review]);}
+      const summaryRows:(string|number)[][]=[["Период","Разрез","Контрагент","Рейсы TMS","С ЭТрН",`Backlog неделя ${weekly?.currentWeek||"текущая"}`,"Покрытие ЭТрН",`Backlog неделя ${weekly?.previousWeek||"прошлая"}`,"Изменение backlog","Изменение, %"]];
+      for(const row of backlogRows){const total=row.trips.length,withEtrn=row.trips.filter(trip=>Boolean(trip.etrnNumber)).length,previous=weekRows.find(item=>item.key===row.key)?.previousPending;summaryRows.push([month==="all"?"С сентября 2026":month,groupLabel,row.name,total,withEtrn,total-withEtrn,total?withEtrn/total:0,previous??"",previous===null||previous===undefined?"":total-withEtrn-previous,previous===null||previous===undefined||previous===0?"":(total-withEtrn-previous)/previous]);}
       const detailRows:(string|number)[][]=[["Месяц","Грузополучатель","Перевозчик","Клиент","Контейнеры","Дата доставки на склад","Статус ЭТрН","Номер ЭТрН","Ссылка на ЭТрН","ID рейса TMS"]];
-      for(const row of backlogRows)for(const trip of row.trips)detailRows.push([trip.month,consigneeName(trip.consignee),displayName(trip.carrier),trip.client,trip.container,trip.actualDeliveryDate,trip.match==="review"?"Требуется сверка":trip.match==="container"?"По контейнеру":trip.etrnNumber?"С ЭТрН":"Backlog",trip.etrnNumber||"",trip.documentUrl||"",trip.id]);
+      for(const row of backlogRows)for(const trip of row.trips)detailRows.push([trip.month,consigneeName(trip.consignee),displayName(trip.carrier),trip.client,trip.container,trip.actualDeliveryDate,trip.etrnNumber?"С ЭТрН":"Backlog",trip.etrnNumber||"",trip.documentUrl||"",trip.id]);
       const workbook=XLSX.utils.book_new();
       const summary=XLSX.utils.aoa_to_sheet(summaryRows),details=XLSX.utils.aoa_to_sheet(detailRows);
       summary["!cols"]=[{wch:18},{wch:19},{wch:48},{wch:14},{wch:12},{wch:18},{wch:18},{wch:23},{wch:20},{wch:16}];
       details["!cols"]=[{wch:12},{wch:46},{wch:38},{wch:38},{wch:25},{wch:24},{wch:16},{wch:28},{wch:55},{wch:17}];
-      summary["!autofilter"]={ref:`A1:K${summaryRows.length}`};
+      summary["!autofilter"]={ref:`A1:J${summaryRows.length}`};
       details["!autofilter"]={ref:`A1:J${detailRows.length}`};
       for(let index=2;index<=summaryRows.length;index++){for(const col of ["G","J"]){const cell=summary[`${col}${index}`];if(cell&&cell.t==="n")cell.z="0%";}}
       XLSX.utils.book_append_sheet(workbook,summary,"Сводка");
@@ -182,11 +180,10 @@ export default function Statistics(){
     try{
       const XLSX=await import("xlsx");
       const rows:(string|number)[][]=[["Месяц",audience==="backlog"?"Рейсы TMS":"ЭТрН",audience==="backlog"?"Рейсы с ЭТрН":`Подписано Т${titleNumber}`,audience==="backlog"?"Без ЭТрН":"Не подписано","Доля, %"]];
-      if(audience==="backlog")rows[0].push("Требуется сверка");
-      for(const item of dynamics)rows.push([monthName(item.month),item.total,item.completed,item.total-item.completed-(item.review||0),item.total?Math.round(item.completed/item.total*100):0,...(audience==="backlog"?[item.review||0]:[])]);
+      for(const item of dynamics)rows.push([monthName(item.month),item.total,item.completed,item.total-item.completed,item.total?Math.round(item.completed/item.total*100):0]);
       const workbook=XLSX.utils.book_new(),sheet=XLSX.utils.aoa_to_sheet(rows);
       sheet["!cols"]=[{wch:22},{wch:16},{wch:18},{wch:16},{wch:12}];
-      sheet["!autofilter"]={ref:`A1:${audience==="backlog"?"F":"E"}${rows.length}`};
+      sheet["!autofilter"]={ref:`A1:E${rows.length}`};
       XLSX.utils.book_append_sheet(workbook,sheet,"Динамика");
       XLSX.writeFile(workbook,`dynamics-${audience}-${month}.xlsx`);
     }catch(value){setError(value instanceof Error?value.message:"Не удалось выгрузить динамику");}
@@ -254,15 +251,14 @@ export default function Statistics(){
       <section className={styles.carrierSection}><header><div><small>{audience==="consignee"?"ГРУЗОПОЛУЧАТЕЛИ":audience==="backlog"?"BACKLOG TMS":"ПЕРЕВОЗЧИКИ"}</small><h2>{audience==="backlog"?`Рейсы и выпуск ЭТрН за ${periodName}`:`Подписание титула ${titleNumber} за ${periodName}`}</h2><p>{audience==="backlog"?"Фактические рейсы взяты из ТТН/CMR по дате доставки на склад; рейсы без ЭТрН образуют backlog.":audience==="carrier"?"Учтены только ЭТрН с наступившей датой доставки.":audience==="carrier4"?"В контроле ЭТрН с подписанным Т3. Т4 ожидается от перевозчика.":"Отклонение — Т2 подписан, дата доставки наступила, но Т3 не подписан."} Нажмите на строку для проверки реестра.</p></div><span>{audience==="backlog"?backlogRows.length:entities.length} {audience==="backlog"?(backlogMode==="carrier"?"перевозчиков":"грузополучателей"):audience==="consignee"?"грузополучателей":"перевозчиков"}</span></header>
         {audience!=="backlog"&&<div className={styles.unsignedToolbar}><span>{totals.unsigned} ЭТрН ожидают подписи · {archiveItems.length} для архива</span><button type="button" onClick={()=>void exportUnsigned()} disabled={exporting||loading||(!totals.unsigned&&!archiveItems.length)}>{exporting?"Готовим Excel…":`Выгрузить неподписанные Т${titleNumber} · Excel`}</button></div>}
         {audience==="backlog"&&<div className={styles.backlogToolbar}><div className={styles.backlogModeSwitch} role="group" aria-label="Разрез backlog"><button type="button" className={backlogMode==="carrier"?styles.on:""} aria-pressed={backlogMode==="carrier"} onClick={()=>{setBacklogMode("carrier");setExpanded(null)}}>Перевозчики</button><button type="button" className={backlogMode==="consignee"?styles.on:""} aria-pressed={backlogMode==="consignee"} onClick={()=>{setBacklogMode("consignee");setExpanded(null)}}>Грузополучатели</button></div><div className={styles.backlogExportActions}><button type="button" className={styles.backlogExport} onClick={()=>void exportBacklog()} disabled={loading||exporting||!selectedTrips.length}>{exporting?"Готовим Excel…":"Выгрузить Excel с контейнерами"}</button><button type="button" className={styles.backlogExport} onClick={()=>void exportPdf()} disabled={loading||exportingPdf||!selectedTrips.length}>{exportingPdf?"Готовим PDF…":"Скачать PDF"}</button></div></div>}
-        {audience==="backlog"&&<details className={styles.weeklyDetails}><summary>Требуется сверка · {selectedTrips.filter(t=>t.match==="review").length}</summary><div><table><thead><tr><th>Рейс</th><th>Контейнер</th><th>Грузополучатель</th><th>Доставка</th><th>Причина</th></tr></thead><tbody>{selectedTrips.filter(t=>t.match==="review").map(t=><tr key={t.id}><td>{t.id}</td><td>{t.container}</td><td>{t.consignee}</td><td>{t.actualDeliveryDate}</td><td>{t.reviewReason}</td></tr>)}</tbody></table></div></details>}
         {audience==="backlog"&&<div className={styles.backlogLayout}>
           <div className={styles.backlogCarriers}>
             <div className={styles.backlogPaneTitle}><span>{backlogMode==="carrier"?"Перевозчики":"Грузополучатели"}</span><span>Backlog</span></div>
-            {backlogRows.map(row=>{const trips=row.trips.length,withEtrn=row.trips.filter(trip=>trip.etrnNumber).length,coverage=Math.round(withEtrn/trips*100);return <button key={row.key} type="button" className={`${styles.backlogCarrier} ${selectedBacklogRow?.key===row.key?styles.backlogCarrierActive:""}`} aria-pressed={selectedBacklogRow?.key===row.key} onClick={()=>setExpanded(row.key)}><span className={styles.backlogCarrierHead}><strong>{row.name}</strong><b>{trips-withEtrn-row.trips.filter(t=>t.match==="review").length}</b></span><span className={styles.backlogBars}><span className={styles.backlogMiniMetric}><span>Рейсы TMS <b>{trips}</b></span><i><em style={{width:`${trips/maxBacklogTrips*100}%`}}/></i></span><span className={styles.backlogMiniMetric}><span>Покрытие ЭТрН <b>{withEtrn} / {trips} · {coverage}%</b></span><i><em style={{width:`${coverage}%`}}/></i></span></span></button>})}
+            {backlogRows.map(row=>{const trips=row.trips.length,withEtrn=row.trips.filter(trip=>trip.etrnNumber).length,coverage=Math.round(withEtrn/trips*100);return <button key={row.key} type="button" className={`${styles.backlogCarrier} ${selectedBacklogRow?.key===row.key?styles.backlogCarrierActive:""}`} aria-pressed={selectedBacklogRow?.key===row.key} onClick={()=>setExpanded(row.key)}><span className={styles.backlogCarrierHead}><strong>{row.name}</strong><b>{trips-withEtrn}</b></span><span className={styles.backlogBars}><span className={styles.backlogMiniMetric}><span>Рейсы TMS <b>{trips}</b></span><i><em style={{width:`${trips/maxBacklogTrips*100}%`}}/></i></span><span className={styles.backlogMiniMetric}><span>Покрытие ЭТрН <b>{withEtrn} / {trips} · {coverage}%</b></span><i><em style={{width:`${coverage}%`}}/></i></span></span></button>})}
             {!loading&&!backlogRows.length&&<p className={styles.backlogEmpty}>За выбранный период рейсов нет</p>}
           </div>
           <div className={styles.backlogClients}>
-            {selectedBacklogRow?<><div className={styles.backlogClientTitle}><strong>{selectedBacklogRow.name}</strong><span>{selectedBacklogRow.trips.length} рейсов · {selectedBacklogRow.trips.filter(trip=>!trip.etrnNumber&&trip.match!=="review").length} backlog</span></div><div className={styles.backlogClientHead}><span>{backlogMode==="carrier"?"Грузополучатель":"Перевозчик"}</span><span>Рейсы</span><span>С ЭТрН</span><span>Backlog</span></div>{[...selectedBacklogRow.trips.reduce((groups,trip)=>{const raw=backlogMode==="carrier"?trip.consignee:trip.carrier,key=(backlogMode==="carrier"?consigneeKey(raw):entityKey(raw))||"НЕУКАЗАНО",group=groups.get(key)||{name:backlogMode==="carrier"?consigneeName(raw):displayName(raw),trips:[] as TmsTrip[]};group.trips.push(trip);groups.set(key,group);return groups;},new Map<string,{name:string;trips:TmsTrip[]}>()).values()].sort((a,b)=>b.trips.length-a.trips.length).map(group=>{const withEtrn=group.trips.filter(trip=>trip.etrnNumber).length;return <div className={styles.backlogClient} key={entityKey(group.name)}><strong>{group.name}</strong><span>{group.trips.length}</span><span>{withEtrn}</span><b>{group.trips.length-withEtrn-group.trips.filter(t=>t.match==="review").length}</b><details><summary>Показать рейсы без ЭТрН ({group.trips.length-withEtrn-group.trips.filter(t=>t.match==="review").length})</summary><div className={styles.backlogTripDetails}>{group.trips.filter(trip=>!trip.etrnNumber&&trip.match!=="review").map(trip=><div key={trip.id}><strong>{trip.container}</strong><span>{trip.actualDeliveryDate||"—"}</span><span>{trip.etrnNumber||"Нет ЭТрН"}</span>{trip.documentUrl?<a href={trip.documentUrl} target="_blank" rel="noreferrer" aria-label={`Открыть ЭТрН ${trip.etrnNumber} в Контуре`}>↗</a>:<span>—</span>}</div>)}</div></details></div>})}</>:<p className={styles.backlogEmpty}>Выберите {backlogMode==="carrier"?"перевозчика":"грузополучателя"}</p>}
+            {selectedBacklogRow?<><div className={styles.backlogClientTitle}><strong>{selectedBacklogRow.name}</strong><span>{selectedBacklogRow.trips.length} рейсов · {selectedBacklogRow.trips.filter(trip=>!trip.etrnNumber).length} backlog</span></div><div className={styles.backlogClientHead}><span>{backlogMode==="carrier"?"Грузополучатель":"Перевозчик"}</span><span>Рейсы</span><span>С ЭТрН</span><span>Backlog</span></div>{[...selectedBacklogRow.trips.reduce((groups,trip)=>{const raw=backlogMode==="carrier"?trip.consignee:trip.carrier,key=(backlogMode==="carrier"?consigneeKey(raw):entityKey(raw))||"НЕУКАЗАНО",group=groups.get(key)||{name:backlogMode==="carrier"?consigneeName(raw):displayName(raw),trips:[] as TmsTrip[]};group.trips.push(trip);groups.set(key,group);return groups;},new Map<string,{name:string;trips:TmsTrip[]}>()).values()].sort((a,b)=>b.trips.length-a.trips.length).map(group=>{const withEtrn=group.trips.filter(trip=>trip.etrnNumber).length;return <div className={styles.backlogClient} key={entityKey(group.name)}><strong>{group.name}</strong><span>{group.trips.length}</span><span>{withEtrn}</span><b>{group.trips.length-withEtrn}</b><details><summary>Показать рейсы без ЭТрН ({group.trips.length-withEtrn})</summary><div className={styles.backlogTripDetails}>{group.trips.filter(trip=>!trip.etrnNumber).map(trip=><div key={trip.id}><strong>{trip.container}</strong><span>{trip.actualDeliveryDate||"—"}</span><span>{trip.etrnNumber||"Нет ЭТрН"}</span>{trip.documentUrl?<a href={trip.documentUrl} target="_blank" rel="noreferrer" aria-label={`Открыть ЭТрН ${trip.etrnNumber} в Контуре`}>↗</a>:<span>—</span>}</div>)}</div></details></div>})}</>:<p className={styles.backlogEmpty}>Выберите {backlogMode==="carrier"?"перевозчика":"грузополучателя"}</p>}
           </div>
         </div>}
         {audience!=="backlog"&&<div className={styles.tableWrap}><table><thead><tr><th>{entityLabel}</th><th>ЭТрН</th><th>Подписано Т{titleNumber}</th><th>Процент подписания</th></tr></thead><tbody>

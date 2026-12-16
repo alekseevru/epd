@@ -228,18 +228,18 @@ class AddressRegressions(unittest.TestCase):
             root = ET.fromstring(content)
             shipper_address = root.find(".//СвГО//Адрес")
             check_address(shipper_address)
-            self.assertEqual(root.find(".//СвГО//СвЮЛУч").get("КПП"), "775050001")
+            self.assertEqual(root.find(".//СвГО//СвЮЛУч").get("КПП"), "772501001")
             if empty:
                 check_address(root.find(".//СвГП//Адрес"))
-                self.assertEqual(root.find(".//СвГП//СвЮЛУч").get("КПП"), "775050001")
+                self.assertEqual(root.find(".//СвГП//СвЮЛУч").get("КПП"), "772501001")
         _, content = generator.ezz(context)
         root = ET.fromstring(content)
         check_address(root.find(".//СвГО/Адрес"))
-        self.assertEqual(root.find(".//СвГО//СвЮЛУч").get("КПП"), "775050001")
+        self.assertEqual(root.find(".//СвГО//СвЮЛУч").get("КПП"), "772501001")
 
     def test_own_party_uses_updated_details_but_keeps_edo_id(self):
         value = party({"ИНН": "7734515704", "КПП": "772601001", "Наименование": 'ООО "ТАГЛЕКС"', "Юридический адрес": "Старый адрес"})
-        self.assertEqual(value["kpp"], "775050001")
+        self.assertEqual(value["kpp"], "772501001")
         self.assertEqual(value["address"], TAGLEX["address"])
         self.assertEqual(value["ogrn"], "1047796634786")
         self.assertEqual(TAGLEX["edo"], "2BM-7734515704-771001001-201411210937449434253")
