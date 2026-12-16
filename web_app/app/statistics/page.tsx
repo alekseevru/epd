@@ -4,8 +4,9 @@ import {Fragment,useEffect,useMemo,useRef,useState} from "react";
 import PortalHeader from "../portal-header";
 import styles from "./page.module.css";
 import {BacklogCharts} from "./backlog-charts";
+import Timings,{type TripTiming} from "./timings";
 
-type Audience="carrier"|"consignee"|"carrier4"|"backlog";
+type Audience="timings"|"carrier"|"consignee"|"carrier4"|"backlog";
 type BacklogMode="carrier"|"consignee";
 type Item={
   archiveReplacements?:{title:number;number:string;documentUrl:string}[];
@@ -41,6 +42,7 @@ export default function Statistics(){
   const [exportingPdf,setExportingPdf]=useState(false);
   const [month,setMonth]=useState("all"),[expanded,setExpanded]=useState<string|null>(null);
   const [rankingMode,setRankingMode]=useState<"best"|"worst">("best"),[audience,setAudience]=useState<Audience>("carrier");
+  const [timing,setTiming]=useState<{rows:TripTiming[],updated:string}>({rows:[],updated:""});
   const [backlogMode,setBacklogMode]=useState<BacklogMode>("carrier");
   useEffect(()=>{
     let active=true,timer:ReturnType<typeof setTimeout>|undefined;
@@ -48,7 +50,7 @@ export default function Statistics(){
     setLoading(true);setError("");setWarning("");
     const load=async(refresh=false)=>{
       try{
-        const response=await fetch(`/api/kontur/statistics?month=${encodeURIComponent(month)}${refresh?"&refresh=1":""}`,{cache:"no-store"});
+        const response=await fetch(`/api/kontur/statistics?timings=1&month=${encodeURIComponent(month)}${refresh?"&refresh=1":""}`,{cache:"no-store"});
         const contentType=response.headers.get("content-type")||"";
         if(!contentType.includes("application/json"))throw new Error(`Сервер статистики вернул HTTP ${response.status} вместо JSON. Возможно, истёк таймаут прокси; повторите загрузку.`);
         const result=await response.json();
@@ -56,6 +58,7 @@ export default function Statistics(){
         if(response.status===202){setRefreshing(true);timer=setTimeout(()=>void load(),result.retryAfterMs||5000);return;}
         if(!response.ok)throw new Error(result.error||`Не удалось загрузить статистику: HTTP ${response.status}`);
         hasLoaded.current=true;setItems(result.items||[]);setTmsTrips(result.tmsTrips||[]);setWeekly(result.weekly||null);setLoading(false);setRefreshing(Boolean(result.refreshing));setWarning(result.refreshError||"");
+        setTiming({rows:result.timings||[],updated:result.generatedAt});
         if(result.refreshing)timer=setTimeout(()=>void load(),5000);
       }catch(value){if(!active)return;setLoading(false);setRefreshing(false);const message=value instanceof Error?value.message:"Ошибка загрузки";if(hasLoaded.current)setWarning(message);else setError(message);}
     };
@@ -213,11 +216,12 @@ export default function Statistics(){
   return <main className={styles.shell}>
     <PortalHeader current="/statistics"/>
     <section className={styles.content}>
-      <header className={styles.heading}><div><small>АНАЛИТИКА ЭТрН</small><h1>Статистика ЭТрН</h1><p>{audience==="carrier"?"Контроль подписания титула 2 перевозчиками.":audience==="consignee"?"Контроль подписания титула 3 грузополучателями после наступления даты доставки.":audience==="carrier4"?"Контроль подписания титула 4 перевозчиками после титула 3.":"Контроль рейсов TMS, для которых еще не выпущена ЭТрН."}</p></div><button onClick={()=>setRefreshKey(value=>value+1)} disabled={loading||refreshing}>{loading||refreshing?"Обновляется…":"Обновить"}</button></header>
+      <header className={styles.heading}><div><small>АНАЛИТИКА ЭТрН</small><h1>Статистика ЭТрН</h1><p>{audience==="timings"?"От фактической доставки до отправки грузополучателю · московское время":audience==="carrier"?"Контроль подписания титула 2 перевозчиками.":audience==="consignee"?"Контроль подписания титула 3 грузополучателями после наступления даты доставки.":audience==="carrier4"?"Контроль подписания титула 4 перевозчиками после титула 3.":"Контроль рейсов TMS, для которых еще не выпущена ЭТрН."}</p></div><button onClick={()=>setRefreshKey(value=>value+1)} disabled={loading||refreshing}>{loading||refreshing?"Обновляется…":"Обновить"}</button></header>
       {error&&<p className={styles.error}>{error}</p>}
       {warning&&<p className={styles.error}>Показан последний сохранённый срез. {warning}</p>}
       {refreshing&&!loading&&<p className={styles.refreshNotice}>Контур обновляет данные. Пока показан последний готовый срез.</p>}
-      <section className={styles.audienceSwitch}><button className={audience==="carrier"?styles.on:""} onClick={()=>{setAudience("carrier");setExpanded(null)}}>Перевозчики · титул 2</button><button className={audience==="consignee"?styles.on:""} onClick={()=>{setAudience("consignee");setExpanded(null)}}>Грузополучатели · титул 3</button><button className={audience==="carrier4"?styles.on:""} onClick={()=>{setAudience("carrier4");setExpanded(null)}}>Перевозчики · титул 4</button><button className={audience==="backlog"?styles.on:""} onClick={()=>{setAudience("backlog");setExpanded(null)}}>Backlog TMS</button></section>
+      <section className={styles.audienceSwitch}><button className={audience==="carrier"?styles.on:""} onClick={()=>{setAudience("carrier");setExpanded(null)}}>Перевозчики · титул 2</button><button className={audience==="consignee"?styles.on:""} onClick={()=>{setAudience("consignee");setExpanded(null)}}>Грузополучатели · титул 3</button><button className={audience==="carrier4"?styles.on:""} onClick={()=>{setAudience("carrier4");setExpanded(null)}}>Перевозчики · титул 4</button><button className={audience==="backlog"?styles.on:""} onClick={()=>{setAudience("backlog");setExpanded(null)}}>Backlog TMS</button><button className={audience==="timings"?styles.on:""} onClick={()=>{setAudience("timings");setMonth("all")}}>Сроки ЭТрН</button></section>
+      {audience==="timings"?(!error&&!loading&&<Timings {...timing}/>):<>
       <section className={styles.monthFilter}><label><span>Период</span><select value={month} onChange={event=>{setMonth(event.target.value);setExpanded(null);}}><option value="all">Все данные с сентября 2026</option>{months.map(value=><option value={value} key={value}>{monthName(value)}</option>)}</select></label></section>
       {!error&&!loading&&<>
       {audience!=="backlog"&&<section className={styles.metrics}>{([{name:"ЭТрН в контроле",value:totals.total},{name:`Подписано Т${titleNumber}`,value:totals.signed},{name:audience==="consignee"?"Отклонения · нет Т3":`Не подписано Т${titleNumber}`,value:totals.unsigned}]).map(card=><article key={card.name}><span>{card.name}</span><strong>{card.value}</strong></article>)}</section>}
@@ -251,6 +255,7 @@ export default function Statistics(){
         </tbody></table></div>}
       </section>
       {audience!=="backlog"&&archiveItems.length>0&&<section className={styles.archivePanel}><details key={`${audience}-${month}`}><summary>Перенести в архив · {archiveItems.length}</summary><p>Для той же перевозки есть подписанный титул. Совпадают клиент, даты погрузки и доставки, груз и масса. Эти дубли исключены из отклонений. Архивирование выполняется вручную в Контуре.</p>{archiveItems.map((item,index)=>{const replacement=item.archiveReplacements!.find(value=>value.title===titleNumber)!;return <article key={`${item.documentUrl}-${index}`}><div><strong>{item.number}</strong><small>{item.containers.join(", ")} · {item.deliveryDate}</small></div><a href={item.documentUrl||undefined} target="_blank" rel="noreferrer">Перенести в архив ↗</a><a href={replacement.documentUrl} target="_blank" rel="noreferrer">Подписанная: {replacement.number} ↗</a></article>;})}</details></section>}
+      </>}
       </>}
     </section>
   </main>;

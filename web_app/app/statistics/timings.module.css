@@ -1,0 +1,19 @@
+.report{background:#fffefd;border:1px solid #e7d3c6;border-radius:18px;padding:clamp(10px,2vw,24px);font-size:14px;color:#152f40;min-width:0}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:18px;margin:12px 0 20px}
+.bar h2{margin:0 auto 0 0}
+.report button{border:none;border-radius:10px;padding:11px 16px;background:#295d72;color:white;cursor:pointer;font-weight:600}
+.filters,.metrics{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+.filters label{min-width:0}
+.filters select{display:block;width:100%;margin:6px 0;padding:10px;background:white;border:1px solid #b7cdd5;border-radius:9px;color:inherit}
+.metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr))}
+.metrics div{padding:14px;background:#f3f6f5;border-radius:12px}
+.metrics strong{display:block;font-size:26px;margin-top:8px}
+.metrics div:nth-child(3),.report td b{color:#a34820}
+.scroll{overflow:auto;margin-bottom:15px}
+.scroll table{width:100%;min-width:1060px;border-collapse:collapse;font-size:13px;text-align:left}
+.scroll th{background:#295d72;color:white}
+.scroll td,.scroll th{padding:12px 9px;line-height:1.55}
+.scroll td{border-bottom:1px solid #ebded6;overflow-wrap:anywhere;max-width:210px}
+.scroll td button,.scroll a{background:transparent;color:#205d74;padding:0;text-align:left}
+.scroll tr:hover,.scroll td[colspan]{background:#edf5f6}
+.scroll tr:has(button){cursor:pointer}
