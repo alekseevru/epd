@@ -320,7 +320,7 @@ import {timingEvidence} from "./timings.mjs";
 const statisticsLatestFile=path.join(cacheRoot,"statistics-latest.json");
 const weeklyStatisticsFile=path.join(cacheRoot,"statistics-weekly.json");
 let statisticsLatest=null,statisticsRefreshPromise=null,statisticsRefreshError="",statisticsRefreshAttempt=0;
-try{const saved=JSON.parse(fs.readFileSync(statisticsLatestFile,"utf8"));if(saved.statisticsVersion===10&&Array.isArray(saved.items)&&Array.isArray(saved.tmsTrips)&&saved.items.every(item=>typeof item.carrierTitle4Signed==="boolean"))statisticsLatest=saved;}catch{}
+try{const saved=JSON.parse(fs.readFileSync(statisticsLatestFile,"utf8"));if(saved.statisticsVersion===11&&Array.isArray(saved.items)&&Array.isArray(saved.tmsTrips)&&saved.items.every(item=>typeof item.carrierTitle4Signed==="boolean"))statisticsLatest=saved;}catch{}
 const startStatisticsRefresh=()=>{
   if(statisticsRefreshPromise)return;
   statisticsRefreshAttempt=Date.now();statisticsRefreshError="";
@@ -377,7 +377,7 @@ async function loadDocumentStatistics(month,force=false){
   const archive=classifyDuplicateWaybills([...archiveCards].filter(([id])=>deliveryMonths.has(id))
     .map(([id,item])=>({...item,month:deliveryMonths.get(id)}))).filter(i=>i.archiveReplacements?.length);
   const weekly=recordWeeklyStatistics(weeklyStatisticsFile,{items:matched,tmsTrips:allTrips},new Date(),excluded);
-  const value={statisticsVersion:10,timings,archive,generatedAt:new Date().toISOString(),fromMonth:"2026-09",items:matched.filter(item=>month==="all"||item.month===month),tmsTrips:allTrips.filter(item=>month==="all"||item.month===month),weekly};statisticsCache.set(cacheKey,{expiresAt:Date.now()+10*60_000,value});return value;
+  const value={statisticsVersion:11,timings,archive,generatedAt:new Date().toISOString(),fromMonth:"2026-09",items:matched.filter(item=>month==="all"||item.month===month),tmsTrips:allTrips.filter(item=>month==="all"||item.month===month),weekly};statisticsCache.set(cacheKey,{expiresAt:Date.now()+10*60_000,value});return value;
 }
 async function loadSigningControl(){
   const config=konturConfig();const accessToken=await getKonturAccessToken();const months=Math.max(1,Number(process.env.KONTUR_CONTROL_MONTHS||4));const from=new Date();from.setMonth(from.getMonth()-months);

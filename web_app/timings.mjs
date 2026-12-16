@@ -77,11 +77,14 @@ export function buildTimings(trips,items){
     const ambiguous=ordered.length!==chain.length||chain.some(c=>counts.get(c.id)>1)||candidates.some(c=>c.names.size>1||c.dates.size>1);
     const active=ambiguous?null:ordered.at(-1),original=ambiguous?null:ordered[0];
     const missing=[];
+    let sameRecipient=false;
     if(!date)missing.push("Нет факта доставки");
     if(ambiguous)missing.push("Неоднозначное сопоставление");
     else if(!active){
       const related=t.container.split(", ").flatMap(v=>byContainer.get(v)||[]);
-      missing.push(!related.length?"Нет ЭТрН по контейнеру":!related.some(c=>c.names.has(party(t.consignee)))?"Не совпадает или не указан грузополучатель":"Не совпадает или не указана дата доставки");
+      const name=party(t.consignee);
+      sameRecipient=!!name&&name!=="НЕУКАЗАНО"&&related.every(c=>c.names.size===1&&c.names.has(name))&&related.length>0;
+      missing.push(!related.length?"Нет ЭТрН по контейнеру":!sameRecipient?"Не совпадает или не указан грузополучатель":"Не совпадает или не указана дата доставки");
     }
     else {
       if(!active.created)missing.push("Нет времени создания Т1");
@@ -90,7 +93,7 @@ export function buildTimings(trips,items){
     }
     const pending=active?.signed.findIndex(v=>!v);
     return {id:t.id,client:t.client,carrier:t.carrier,consignee:t.consignee,container:t.container,date,
-      chain:ambiguous?chain:ordered,original,active,review:missing.join("; "),pending:pending>=0?pending+2:null,
+      sameRecipient,chain:ambiguous?chain:ordered,original,active,review:missing.join("; "),pending:pending>=0?pending+2:null,
       replacement:chain.some(c=>c.parents.length),gap:diff(active?.created,date),sendGap:diff(active?.sent,active?.created),
       total:diff(active?.sent,date),repair:ordered.length>1&&!ambiguous?diff(active.created,original.created):null};
   });

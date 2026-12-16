@@ -1,4 +1,4 @@
-export type ReportRow = {label:string; total:number; completed:number};
+export type ReportRow = {label:string; total:number; completed:number;review?:number};
 
 const number = new Intl.NumberFormat("ru-RU");
 const percent = new Intl.NumberFormat("ru-RU",{style:"percent",maximumFractionDigits:1});
@@ -6,12 +6,12 @@ const width=842, height=595;
 const ink="#142832", muted="#435964", teal="#24566a", orange="#b75023", track="#e8dcd0";
 
 export function topRecipients(rows: ReportRow[]): ReportRow[] {
-  const sorted=[...rows].sort((a,b)=>(b.total-b.completed)-(a.total-a.completed)||b.total-a.total||a.label.localeCompare(b.label,"ru"));
+  const sorted=[...rows].sort((a,b)=>(b.total-b.completed-(b.review||0))-(a.total-a.completed-(a.review||0))||b.total-a.total||a.label.localeCompare(b.label,"ru"));
   const rest=sorted.slice(10);
   return [...sorted.slice(0,10),...(rest.length?[{
     label:`Остальные (${rest.length})`,
     total:rest.reduce((n,row)=>n+row.total,0),
-    completed:rest.reduce((n,row)=>n+row.completed,0),
+    review:rest.reduce((n,r)=>n+(r.review||0),0),completed:rest.reduce((n,row)=>n+row.completed,0),
   }]:[])];
 }
 
@@ -78,7 +78,7 @@ export async function downloadBacklogPdf(period:string, months:ReportRow[], reci
   const measures=[
     {title:"Рейсы TMS",value:number.format(total),get:(r:ReportRow)=>r.total,color:teal,format:number.format},
     {title:"Покрытие ЭТрН",value:total?percent.format(done/total):"—",get:ratio,color:teal,format:percent.format},
-    {title:"Бэклог",value:number.format(total-done),get:(r:ReportRow)=>r.total-r.completed,color:orange,format:number.format},
+    {title:"Бэклог",value:number.format(total-done-months.reduce((n,r)=>n+(r.review||0),0)),get:(r:ReportRow)=>r.total-r.completed-(r.review||0),color:orange,format:number.format},
   ];
   page("Рейсы TMS и покрытие ЭТрН",period);
   const recent=months.slice(-6);
@@ -97,7 +97,7 @@ export async function downloadBacklogPdf(period:string, months:ReportRow[], reci
     }
   });
   text(recent.length<months.length?"Графики: последние 6 месяцев выбранного периода. Итоги: весь выбранный период.":"Графики по месяцу доставки. Текущий месяц может быть неполным.",36,539,10,false,muted);
-  text("Покрытие = рейсы с ЭТрН / все рейсы TMS. Бэклог = рейсы без ЭТрН.",36,560,10,false,muted);
+  text(`Требуется сверка: ${months.reduce((n,r)=>n+(r.review||0),0)}. Эти рейсы не входят в бэклог и покрытие ЭТрН.`,36,560,10,false,muted);
   const overview=await capture();
 
   page("Срез по грузополучателям",`${period} / до 10 получателей с наибольшим бэклогом`);
