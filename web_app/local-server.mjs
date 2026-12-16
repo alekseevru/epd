@@ -12,7 +12,7 @@ import { isTmsApiConfigured, resolveTmsCredentials } from "./tms-credentials.mjs
 import { konturDocumentUrl, logisticsIdFromCustomData, verifiedForwardingUrl } from "./kontur-document-links.mjs";
 import { assertDraftTransferAllowed, draftMessageToPost, savedDraftDocument } from "./kontur-draft.mjs";
 import { loadMonthlyDocuments } from "./statistics-pagination.mjs";
-import { isExpeditionOnlyTrip, isInternationalTruckUnit } from "./statistics-unit-filter.mjs";
+import {deliveredTrips,tripStatistics} from "./trip-statistics.mjs";
 import { hasWeeklySnapshot, mondayKey, recordWeeklyStatistics } from "./statistics-weekly.mjs";
 import { isCarrierTitle4Signed } from "./statistics-title4.mjs";
 import { forwardingDirection } from "./kontur-document-direction.mjs";
@@ -316,11 +316,11 @@ const runCounteragentSync=onProgress=>{if(!counteragentSyncPromise)counteragentS
 let signingControlCache={expiresAt:0,value:null};
 let forwardingOrdersCache={expiresAt:0,value:null};
 const statisticsCache=new Map();
-import {timingEvidence,buildTimings} from "./timings.mjs";
+import {timingEvidence} from "./timings.mjs";
 const statisticsLatestFile=path.join(cacheRoot,"statistics-latest.json");
 const weeklyStatisticsFile=path.join(cacheRoot,"statistics-weekly.json");
 let statisticsLatest=null,statisticsRefreshPromise=null,statisticsRefreshError="",statisticsRefreshAttempt=0;
-try{const saved=JSON.parse(fs.readFileSync(statisticsLatestFile,"utf8"));if(saved.statisticsVersion===9&&Array.isArray(saved.items)&&Array.isArray(saved.tmsTrips)&&saved.items.every(item=>typeof item.carrierTitle4Signed==="boolean"))statisticsLatest=saved;}catch{}
+try{const saved=JSON.parse(fs.readFileSync(statisticsLatestFile,"utf8"));if(saved.statisticsVersion===10&&Array.isArray(saved.items)&&Array.isArray(saved.tmsTrips)&&saved.items.every(item=>typeof item.carrierTitle4Signed==="boolean"))statisticsLatest=saved;}catch{}
 const startStatisticsRefresh=()=>{
   if(statisticsRefreshPromise)return;
   statisticsRefreshAttempt=Date.now();statisticsRefreshError="";
@@ -335,11 +335,11 @@ const ensureMondayStatisticsSnapshot=()=>{
   if(hasWeeklySnapshot(weeklyStatisticsFile)||statisticsRefreshPromise||Date.now()-statisticsRefreshAttempt<5*60_000)return;
   startStatisticsRefresh();
 };
-const actualDeliveryValue=row=>row["Фактическая дата доставки на склад"]||row["Фактическая дата прибытия"]||row["Фактическая дата доставки"]||row["Actual delivery date"]||"";
-const loadTmsActualTrips=(etrnItems,month,expeditionOnlyIds,timingTrips)=>{const jsonFile=path.join(cacheRoot,"auto.json");if(!fs.existsSync(jsonFile))throw new Error("Нет данных ТТН/CMR TMS. Обновите данные TMS перед расчётом статистики.");let rows;try{rows=JSON.parse(fs.readFileSync(jsonFile,"utf8"));if(!Array.isArray(rows))throw new Error("Некорректный формат");}catch{throw new Error("Не удалось прочитать ТТН/CMR TMS. Обновите данные TMS.");}const etrnByContainer=new Map();for(const item of etrnItems)for(const container of item.containers||[])etrnByContainer.set(String(container).toUpperCase(),item);return rows.flatMap((row,index)=>{if(isExpeditionOnlyTrip(row)){const id=String(row["Номер записи"]??"").trim();if(id)expeditionOnlyIds.add(id);return [];}const rawDate=actualDeliveryValue(row),date=new Date(rawDate);const valid=rawDate&&!Number.isNaN(date.getTime());const rowMonth=`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}`;if(valid&&rowMonth<"2026-09"||month!=="all"&&rowMonth!==month)return [];const rawContainers=String(row["Номера грузовых единиц"]||row["Номер контейнера"]||"").toUpperCase();if(isInternationalTruckUnit(rawContainers))return [];const containers=[...new Set(rawContainers.match(/[A-Z]{4}\d{7}/g)||[])],etrn=containers.map(container=>etrnByContainer.get(container)).find(Boolean),client=String(row["Клиент"]||"").trim(),consignee=String(row["Грузополучатель"]||client||"Не указано").trim()||"Не указано";const stableId=String(row["Номер записи"]??"").trim();
-if(stableId)timingTrips.push({id:stableId,cardId:String(row["kl-id"]||"").trim().toLowerCase(),client,consignee:String(row["Грузополучатель"]||"").trim(),carrier:String(row["Исполнитель"]||row["Партнер"]||row["Перевозчик"]||"Не указано").trim(),container:containers.join(", ")||rawContainers||"—",actualDeliveryDate:valid?new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow"}).format(date):""});
-if(!valid)return [];
-return [{id:String(row["Номер записи"]||index),month:rowMonth,carrier:String(row["Исполнитель"]||row["Партнер"]||row["Перевозчик"]||"Не указано").trim()||"Не указано",client,consignee,container:containers.join(", ")||rawContainers||"—",actualDeliveryDate:new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow"}).format(date),etrnNumber:etrn?.number||null,title2Signed:etrn?.carrierTitle2Signed===true,documentUrl:etrn?.documentUrl||null}];});};
+const loadTmsActualTrips=(excluded,resolve)=>{
+  const source=path.join(cacheRoot,"auto.json");
+  if(!fs.existsSync(source))throw new Error("Обновите данные ТТН/CMR TMS");
+  return deliveredTrips(JSON.parse(fs.readFileSync(source,"utf8")),excluded,resolve);
+};
 async function loadDocumentStatistics(month,force=false){
   const currentMonth=new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",timeZone:"Europe/Moscow"}).format(new Date());
   if(month!=="all"&&(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||month<"2026-09"||month>currentMonth))throw new Error("Некорректный отчётный месяц");
@@ -360,14 +360,24 @@ async function loadDocumentStatistics(month,force=false){
   const signedTitle4ByMessage=new Map();
   for(const document of unique){const signed=isCarrierTitle4Signed(flowById.get(`${document.MessageId}:${document.EntityId}`));signedTitle4ByMessage.set(document.MessageId,signedTitle4ByMessage.get(document.MessageId)===true||signed);}
   for(const item of items.filter(Boolean))item.carrierTitle4Signed ||= !item.isForwarded&&signedTitle4ByMessage.get(item.messageId)===true;
-  const timingTrips=[], timingItems=items.filter(Boolean).map(item=>({...item}));
-  const merged=new Map();for(const item of items.filter(Boolean)){const hasStableNumber=item.number&&!/^(?:б\/н|Без номера)$/iu.test(item.number),logicalKey=item.logisticsId||(hasStableNumber?`${item.month}:${item.number}`:item.messageId);const current=merged.get(logicalKey);if(!current){merged.set(logicalKey,item);continue;}if(!current.businessIdentity&&item.businessIdentity)current.businessIdentity=item.businessIdentity;current.title1or2Signed=current.title1or2Signed||item.title1or2Signed;current.carrierTitle2Signed=current.carrierTitle2Signed||item.carrierTitle2Signed;current.consigneeTitle3Signed=current.consigneeTitle3Signed||item.consigneeTitle3Signed;if(current.carrier==="Не указано"&&item.carrier!=="Не указано")current.carrier=item.carrier;if(current.consignee==="Не указано"&&item.consignee!=="Не указано")current.consignee=item.consignee;if(current.deliveryTimestamp===null&&item.deliveryTimestamp!==null){current.deliveryTimestamp=item.deliveryTimestamp;current.deliveryDate=item.deliveryDate;}if(current.number==="Без номера"&&item.number!=="Без номера")current.number=item.number;current.containers=[...new Set([...current.containers,...item.containers])];}
-  for(const item of items.filter(Boolean)){const hasStableNumber=item.number&&!/^(?:б\/н|Без номера)$/iu.test(item.number),logicalKey=item.logisticsId||(hasStableNumber?`${item.month}:${item.number}`:item.messageId);const current=merged.get(logicalKey);current.carrierTitle4Signed ||= item.carrierTitle4Signed;}
-  const expeditionOnlyIds=new Set();
-  const now=Date.now(),completed=classifyDuplicateWaybills([...merged.values()]).filter(item=>item.deliveryTimestamp!==null&&item.deliveryTimestamp<=now).map(({logisticsId,deliveryTimestamp,evidence,...item})=>item),allTrips=loadTmsActualTrips(completed,"all",expeditionOnlyIds,timingTrips);
-  for(const trip of timingTrips)if(trip.cardId)trip.cardId=resolveWaybillIdentity(trip.cardId);
-  const weekly=recordWeeklyStatistics(weeklyStatisticsFile,{items:completed,tmsTrips:allTrips},new Date(),expeditionOnlyIds);
-  const value={statisticsVersion:9,timings:buildTimings(timingTrips,timingItems),generatedAt:new Date().toISOString(),fromMonth:"2026-09",items:completed.filter(item=>month==="all"||item.month===month),tmsTrips:allTrips.filter(item=>month==="all"||item.month===month),weekly};statisticsCache.set(cacheKey,{expiresAt:Date.now()+10*60_000,value});return value;
+
+  const excluded=new Set();
+  const trips=loadTmsActualTrips(excluded,resolveWaybillIdentity);
+  const {items:matched,tmsTrips:allTrips,timings}=tripStatistics(trips,items.filter(Boolean));
+  const archiveCards=new Map();
+  for(const item of items.filter(Boolean)){
+    const id=item.logisticsId||item.evidence.key;
+    const {evidence,...card}=item;
+    const previous=archiveCards.get(id);
+    if(!previous){archiveCards.set(id,card);continue;}
+    previous.businessIdentity ||= card.businessIdentity;
+    for(const flag of ["carrierTitle2Signed","consigneeTitle3Signed","carrierTitle4Signed"])previous[flag] ||= card[flag];
+  }
+  const deliveryMonths=new Map(timings.flatMap(t=>t.chain.map(c=>[c.id,t.date.slice(0,7)])));
+  const archive=classifyDuplicateWaybills([...archiveCards].filter(([id])=>deliveryMonths.has(id))
+    .map(([id,item])=>({...item,month:deliveryMonths.get(id)}))).filter(i=>i.archiveReplacements?.length);
+  const weekly=recordWeeklyStatistics(weeklyStatisticsFile,{items:matched,tmsTrips:allTrips},new Date(),excluded);
+  const value={statisticsVersion:10,timings,archive,generatedAt:new Date().toISOString(),fromMonth:"2026-09",items:matched.filter(item=>month==="all"||item.month===month),tmsTrips:allTrips.filter(item=>month==="all"||item.month===month),weekly};statisticsCache.set(cacheKey,{expiresAt:Date.now()+10*60_000,value});return value;
 }
 async function loadSigningControl(){
   const config=konturConfig();const accessToken=await getKonturAccessToken();const months=Math.max(1,Number(process.env.KONTUR_CONTROL_MONTHS||4));const from=new Date();from.setMonth(from.getMonth()-months);
@@ -713,6 +723,9 @@ const server = http.createServer((request, response) => {
     const stale=!Number.isFinite(cachedAt)||Date.now()-cachedAt>10*60_000;
     if(url.searchParams.get("refresh")==="1"||stale&&!statisticsRefreshPromise&&Date.now()-statisticsRefreshAttempt>60_000)startStatisticsRefresh();
     response.writeHead(statisticsLatest?200:statisticsRefreshPromise?202:502,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});
+    if(statisticsLatest&&url.searchParams.get("since")===statisticsLatest.generatedAt){
+      response.end(JSON.stringify({unchanged:true,refreshing:Boolean(statisticsRefreshPromise),refreshError:statisticsRefreshError}));return;
+    }
     response.end(JSON.stringify(statisticsLatest?{...statisticsLatest,timings:url.searchParams.has("timings")?statisticsLatest.timings:undefined,items:statisticsLatest.items.filter(item=>month==="all"||item.month===month),tmsTrips:statisticsLatest.tmsTrips.filter(item=>month==="all"||item.month===month),refreshing:Boolean(statisticsRefreshPromise),refreshError:statisticsRefreshError}:statisticsRefreshPromise?{state:"loading",refreshing:true,retryAfterMs:5000}:{error:statisticsRefreshError||"Не удалось получить статистику"}));return;
   }
   if(request.method==="POST"&&url.pathname==="/api/kontur/forwarding-revoke"){

@@ -38,6 +38,7 @@ export default function Statistics(){
   const [loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[error,setError]=useState(""),[warning,setWarning]=useState("");
   const [refreshKey,setRefreshKey]=useState(0);
   const lastRefreshKey=useRef(0),hasLoaded=useRef(false);
+  const [archive,setArchive]=useState<Item[]>([]);
   const [exporting,setExporting]=useState(false);
   const [exportingPdf,setExportingPdf]=useState(false);
   const [month,setMonth]=useState("all"),[expanded,setExpanded]=useState<string|null>(null);
@@ -48,27 +49,40 @@ export default function Statistics(){
     let active=true,timer:ReturnType<typeof setTimeout>|undefined;
     const force=refreshKey!==lastRefreshKey.current;lastRefreshKey.current=refreshKey;
     setLoading(true);setError("");setWarning("");
+    let since="",retries=0;
     const load=async(refresh=false)=>{
       try{
-        const response=await fetch(`/api/kontur/statistics?timings=1&month=${encodeURIComponent(month)}${refresh?"&refresh=1":""}`,{cache:"no-store"});
+        const response=await fetch(`/api/kontur/statistics?timings=1&month=all&since=${encodeURIComponent(since)}${refresh?"&refresh=1":""}`,{cache:"no-store"});
+        if([502,503,504].includes(response.status)&&retries++<2){
+          if(active)timer=setTimeout(()=>void load(),3000*retries);
+          return;
+        }
         const contentType=response.headers.get("content-type")||"";
         if(!contentType.includes("application/json"))throw new Error(`Сервер статистики вернул HTTP ${response.status} вместо JSON. Возможно, истёк таймаут прокси; повторите загрузку.`);
         const result=await response.json();
         if(!active)return;
         if(response.status===202){setRefreshing(true);timer=setTimeout(()=>void load(),result.retryAfterMs||5000);return;}
         if(!response.ok)throw new Error(result.error||`Не удалось загрузить статистику: HTTP ${response.status}`);
+        retries=0;
+        if(result.unchanged){
+          setRefreshing(Boolean(result.refreshing));setWarning(result.refreshError||"");
+          if(result.refreshing)timer=setTimeout(()=>void load(),5000);
+          return;
+        }
+        since=result.generatedAt||"";
+        setArchive(result.archive||result.items||[]);
         hasLoaded.current=true;setItems(result.items||[]);setTmsTrips(result.tmsTrips||[]);setWeekly(result.weekly||null);setLoading(false);setRefreshing(Boolean(result.refreshing));setWarning(result.refreshError||"");
-        setTiming({rows:result.timings||[],updated:result.generatedAt});
+        setTiming({rows:(result.timings||[]).map((r:TripTiming)=>({...r,consignee:consigneeName(r.consignee)})),updated:result.generatedAt});
         if(result.refreshing)timer=setTimeout(()=>void load(),5000);
       }catch(value){if(!active)return;setLoading(false);setRefreshing(false);const message=value instanceof Error?value.message:"Ошибка загрузки";if(hasLoaded.current)setWarning(message);else setError(message);}
     };
     void load(force);
     return()=>{active=false;if(timer)clearTimeout(timer);};
-  },[month,refreshKey]);
+  },[refreshKey]);
 
   const months=useMemo(()=>{const values:string[]=[];const [year,number]=currentMonth().split("-").map(Number);for(let cursor=new Date(year,number-1,1);cursor>=new Date(2026,8,1);cursor.setMonth(cursor.getMonth()-1))values.push(`${cursor.getFullYear()}-${String(cursor.getMonth()+1).padStart(2,"0")}`);return values;},[]);
   const selected=useMemo(()=>items.filter(item=>(month==="all"||item.month===month)&&isEligible(item,audience)),[items,month,audience]);
-  const archiveItems=useMemo(()=>items.filter(item=>(month==="all"||item.month===month)&&item.archiveReplacements?.some(replacement=>replacement.title===(audience==="consignee"?3:audience==="carrier4"?4:2))),[items,month,audience]);
+  const archiveItems=useMemo(()=>archive.filter(item=>(month==="all"||item.month===month)&&item.archiveReplacements?.some(replacement=>replacement.title===(audience==="consignee"?3:audience==="carrier4"?4:2))),[archive,month,audience]);
   const signedFlag=(item:Item)=>isTitleSigned(item,audience);
   const totals=useMemo(()=>{const signed=selected.filter(signedFlag).length;return {total:selected.length,signed,unsigned:selected.length-signed};},[selected,audience]);
   const circumference=2*Math.PI*46,signedPercent=totals.total?Math.round(totals.signed/totals.total*100):0;
@@ -218,7 +232,7 @@ export default function Statistics(){
     <section className={styles.content}>
       <header className={styles.heading}><div><small>АНАЛИТИКА ЭТрН</small><h1>Статистика ЭТрН</h1><p>{audience==="timings"?"От фактической доставки до отправки грузополучателю · московское время":audience==="carrier"?"Контроль подписания титула 2 перевозчиками.":audience==="consignee"?"Контроль подписания титула 3 грузополучателями после наступления даты доставки.":audience==="carrier4"?"Контроль подписания титула 4 перевозчиками после титула 3.":"Контроль рейсов TMS, для которых еще не выпущена ЭТрН."}</p></div><button onClick={()=>setRefreshKey(value=>value+1)} disabled={loading||refreshing}>{loading||refreshing?"Обновляется…":"Обновить"}</button></header>
       {error&&<p className={styles.error}>{error}</p>}
-      {warning&&<p className={styles.error}>Показан последний сохранённый срез. {warning}</p>}
+      {warning&&<p className={styles.error}>Показан последний сохранённый срез {timing.updated?new Date(timing.updated).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})+" МСК":""}. {warning}</p>}
       {refreshing&&!loading&&<p className={styles.refreshNotice}>Контур обновляет данные. Пока показан последний готовый срез.</p>}
       <section className={styles.audienceSwitch}><button className={audience==="carrier"?styles.on:""} onClick={()=>{setAudience("carrier");setExpanded(null)}}>Перевозчики · титул 2</button><button className={audience==="consignee"?styles.on:""} onClick={()=>{setAudience("consignee");setExpanded(null)}}>Грузополучатели · титул 3</button><button className={audience==="carrier4"?styles.on:""} onClick={()=>{setAudience("carrier4");setExpanded(null)}}>Перевозчики · титул 4</button><button className={audience==="backlog"?styles.on:""} onClick={()=>{setAudience("backlog");setExpanded(null)}}>Backlog TMS</button><button className={audience==="timings"?styles.on:""} onClick={()=>{setAudience("timings");setMonth("all")}}>Сроки ЭТрН</button></section>
       {audience==="timings"?(!error&&!loading&&<Timings {...timing}/>):<>

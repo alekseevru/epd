@@ -29,6 +29,7 @@ export function buildTimings(trips,items){
     if(!cards.has(id))cards.set(id,{id,number:i.number,url:i.documentUrl,containers:new Set(),dates:new Set(),names:new Set(),parents:new Set(),events:[],signed:[false,false,false],created:"",reason:""});
     const c=cards.get(id);
     if(e.created&&(!c.created||e.created<c.created)){c.created=e.created;c.number=i.number;c.url=i.documentUrl;}
+    c.started ||= !!i.title1or2Signed;
     i.containers.forEach(v=>c.containers.add(v));
     if(i.deliveryDate)c.dates.add(i.deliveryDate);
     if(i.consignee&&i.consignee!=="Не указано")c.names.add(party(i.consignee));
@@ -53,7 +54,7 @@ export function buildTimings(trips,items){
   for(const t of new Map(trips.filter(t=>t.id).map(t=>[t.id,t])).values()){
     const name=party(t.consignee);
     const candidates=new Set(t.cardId&&cards.has(t.cardId)?[cards.get(t.cardId)]:[]);
-    if(!t.cardId&&name&&t.actualDeliveryDate)for(const v of t.container.split(", "))for(const c of byContainer.get(v)||[]){
+    if(!candidates.size&&name&&name!=="НЕУКАЗАНО"&&t.actualDeliveryDate)for(const v of t.container.split(", "))for(const c of byContainer.get(v)||[]){
       if(c.dates.has(t.actualDeliveryDate)&&c.names.has(name))candidates.add(c);
     }
     for(const c of candidates)for(const id of linked.get(c.id)||[])candidates.add(cards.get(id));
@@ -65,7 +66,7 @@ export function buildTimings(trips,items){
     const chain=candidates.map(c=>{
       const events=c.events.filter(x=>party(x.recipient)===party(t.consignee)).sort((a,b)=>a.sent.localeCompare(b.sent));
       const event=events.find(x=>x.sent);
-      return {id:c.id,parents:c.parents,number:c.number,url:c.url,created:c.created,signed:c.signed,sent:event?.sent||"",inbox:event?.inbox||"",reason:events.some(x=>/Failed|Error/.test(x.status))?"Ошибка доставки":c.reason};
+      return {id:c.id,started:c.started,parents:c.parents,number:c.number,url:c.url,created:c.created,signed:c.signed,sent:event?.sent||"",inbox:event?.inbox||"",reason:events.some(x=>/Failed|Error/.test(x.status))?"Ошибка доставки":c.reason};
     });
     const ordered=[];
     let next=chain.filter(c=>!c.parents.length);
@@ -78,7 +79,10 @@ export function buildTimings(trips,items){
     const missing=[];
     if(!date)missing.push("Нет факта доставки");
     if(ambiguous)missing.push("Неоднозначное сопоставление");
-    else if(!active)missing.push("Нет подтверждённой связи с ЭТрН");
+    else if(!active){
+      const related=t.container.split(", ").flatMap(v=>byContainer.get(v)||[]);
+      missing.push(!related.length?"Нет ЭТрН по контейнеру":!related.some(c=>c.names.has(party(t.consignee)))?"Не совпадает или не указан грузополучатель":"Не совпадает или не указана дата доставки");
+    }
     else {
       if(!active.created)missing.push("Нет времени создания Т1");
       if(!active.sent)missing.push("Нет подтверждённой отправки получателю");
