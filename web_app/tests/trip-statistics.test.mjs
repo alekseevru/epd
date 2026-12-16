@@ -23,4 +23,17 @@ test("wrong consignee and competing trips do not inherit a waybill",()=>{
   const shared=tripStatistics([...trips,{...trips[0],id:"2"}],[doc]);
   assert.equal(shared.items.length,0);
   assert.ok(shared.timings.every(t=>t.review.includes("Неоднозначное")));
+  assert.ok(shared.tmsTrips.every(t=>t.match==="review"));
+  assert.equal(s.tmsTrips[0].match,"review");
+});
+test("unique container covers only backlog; repeated container and mismatched dates need review",()=>{
+  const trips=deliveredTrips([row],new Set());
+  const other={...doc,deliveryDate:"02.10.2026"};
+  const result=tripStatistics(trips,[other]);
+  assert.equal(result.tmsTrips[0].match,"container");
+  assert.equal(result.timings[0].active,undefined);
+  assert.equal(result.items.length,0);
+  assert.equal(tripStatistics(trips,[]).tmsTrips[0].match,"missing");
+  const repeated=tripStatistics([...trips,{...trips[0],id:"2",actualDeliveryDate:"02.10.2026"}],[other]);
+  assert.deepEqual(repeated.tmsTrips.map(t=>t.match),["review","exact"]);
 });

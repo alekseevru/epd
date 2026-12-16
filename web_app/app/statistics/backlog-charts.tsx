@@ -1,18 +1,18 @@
 import styles from "./page.module.css";
 
-type Month = {month:string;total:number;completed:number};
+type Month = {month:string;total:number;completed:number;review?:number};
 const count = new Intl.NumberFormat("ru-RU");
 const percent = new Intl.NumberFormat("ru-RU",{style:"percent",maximumFractionDigits:1});
 const month = new Intl.DateTimeFormat("ru-RU",{month:"short",year:"numeric",timeZone:"UTC"});
 const coverage = (row:Month) => row.total ? row.completed/row.total : null;
 
 export function BacklogCharts({months,currentMonth}:{months:Month[];currentMonth:string}) {
-  const totals=months.reduce((acc,row)=>({...acc,total:acc.total+row.total,completed:acc.completed+row.completed}),{month:"",total:0,completed:0});
+  const totals=months.reduce((acc,row)=>({...acc,total:acc.total+row.total,review:(acc.review||0)+(row.review||0),completed:acc.completed+row.completed}),{month:"",total:0,completed:0,review:0});
   if (!totals.total) return <p role="status">За выбранный период нет рейсов TMS.</p>;
   const metrics=[
     {name:"Рейсы TMS",note:"Всего рейсов",value:(row:Month)=>row.total,format:count.format,scale:null},
     {name:"Покрытие ЭТрН",note:`${count.format(totals.completed)} с ЭТрН`,value:coverage,format:percent.format,scale:1},
-    {name:"Бэклог",note:"Рейсы без ЭТрН",value:(row:Month)=>row.total-row.completed,format:count.format,scale:null},
+    {name:"Бэклог",note:`Без ЭТрН · отдельно на сверке: ${totals.review}`,value:(row:Month)=>row.total-row.completed-(row.review||0),format:count.format,scale:null},
   ];
   return <>
     <div className={styles.backlogCharts}>{metrics.map((metric,index)=>{

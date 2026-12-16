@@ -30,9 +30,28 @@ export function tripStatistics(trips,documents){
   const timings=buildTimings(trips,documents);
   const items=[],tmsTrips=[];
   const byId=new Map(trips.map(t=>[t.id,t]));
+  // A unique container can establish coverage, never title status or dates.
+  const uses=new Map(),index=new Map();
+  for(const trip of byId.values())for(const unit of trip.container.split(", "))
+    uses.set(unit,(uses.get(unit)||0)+1);
+  for(const doc of documents)for(const unit of doc.containers){
+    if(!index.has(unit))index.set(unit,new Map());
+    const cards=index.get(unit),id=doc.logisticsId||doc.evidence.key;
+    if(!cards.has(id)||doc.evidence.created)cards.set(id,doc);
+  }
+  const assigned=new Set(timings.flatMap(t=>t.chain.map(c=>c.id)));
   for(const row of timings){
     const trip=byId.get(row.id),card=row.active;
-    tmsTrips.push({...trip,etrnNumber:card?.number||null,title2Signed:!!card?.signed[0],documentUrl:card?.url||null});
+    const units=trip.container.split(", ");
+    const candidates=new Map(units.flatMap(u=>[...(index.get(u)||[])]));
+    const [candidate]=candidates.values();
+    const unique=!card&&!row.chain.length&&candidates.size===1&&units.every(u=>uses.get(u)===1&&index.has(u))
+      &&!assigned.has(candidate.logisticsId||candidate.evidence.key)
+      &&row.sameRecipient;
+    const review=!card&&!unique&&(candidates.size>0||row.chain.length>0);
+    tmsTrips.push({...trip,match:card?"exact":unique?"container":review?"review":"missing",
+      reviewReason:review?row.review:"",etrnNumber:card?.number||(unique?candidate.number||"Без номера":null),
+      title2Signed:!!card?.signed[0],documentUrl:card?.url||(unique?candidate.documentUrl:null)});
     if(!card)continue;
     const [carrierTitle2Signed,consigneeTitle3Signed,carrierTitle4Signed]=card.signed;
     items.push({tripId:trip.id,month:trip.month,carrier:trip.carrier,consignee:trip.consignee,
