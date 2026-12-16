@@ -6,7 +6,7 @@ export type TripTiming={id:string,client:string,consignee:string,carrier:string,
   original?:Card,active?:Card,chain:Card[],gap:number|null,sendGap:number|null,total:number|null,
   repair:number|null,pending:number|null,replacement:boolean,review:string};
 const status=(c?:Card)=>c?.signed.map((v,i)=>"Т"+(i+2)+(v?" ✓":" —")).join(" · ")||"";
-const cause=(r:TripTiming)=>r.active?.reason||"Причина не подтверждена";
+const timingStatus=(r:TripTiming)=>r.gap==null?"Нет данных":r.gap>0?"Отклонение":"Вовремя";
 const days=(n:number|null)=>n===null?"—":n>0?"+"+n:n;
 const unique=(values:string[])=>Array.from(new Set(values.filter(Boolean))).sort((a,b)=>a.localeCompare(b,"ru"));
 const filters=["Месяц доставки","Грузополучатель","Перевозчик","Ожидается титул"];
@@ -40,8 +40,8 @@ export default function Timings({rows,updated}:{rows:TripTiming[],updated:string
         X.utils.book_append_sheet(book,ws,name);
       };
       sheet("Итоги",[["Обновлено (МСК)",time],...filters.map((f,i)=>[f,selection[i]||"Все"]),...checks.map((c,i)=>[c,flags[i]?"Да":"Без ограничения"]),...metrics,["Доля опозданий",share],...pending]);
-      sheet("Перевозки",[["ID","Клиент","Грузополучатель","Контейнер","Перевозчик","Факт","Исходная","Ссылка","Т1 исходной","Действующая","Ссылка действующей","Т1 действующей","Отправка","В ящике","До создания","До отправки от Т1","Всего дней","Исправление, дней","Подписи","Причина","Сверка"],
-        ...list.map(r=>[r.id,r.client,r.consignee,r.container,r.carrier,r.date,r.original?.number,r.original?.url,r.original?.created,r.active?.number,r.active?.url,r.active?.created,r.active?.sent,r.active?.inbox,r.gap,r.sendGap,r.total,r.repair,status(r.active),cause(r),r.review])]);
+      sheet("Перевозки",[["ID","Клиент","Грузополучатель","Контейнер","Перевозчик","Факт","Исходная","Ссылка","Т1 исходной","Действующая","Ссылка действующей","Т1 действующей","Отправка","В ящике","До создания","До отправки от Т1","Всего дней","Исправление, дней","Подписи","Срок создания Т1","Сверка"],
+        ...list.map(r=>[r.id,r.client,r.consignee,r.container,r.carrier,r.date,r.original?.number,r.original?.url,r.original?.created,r.active?.number,r.active?.url,r.active?.created,r.active?.sent,r.active?.inbox,r.gap,r.sendGap,r.total,r.repair,status(r.active),timingStatus(r),r.review])]);
       sheet("Замены и сверка",[["ID","Сверка","ЭТрН","Ссылка","Создание","Подписи","Отправка","В ящике","Событие"],...list.filter(r=>r.review||r.replacement).flatMap(r=>(r.chain.length?r.chain:[undefined]).map(c=>[r.id,r.review,c?.number,c?.url,c?.created,status(c),c?.sent,c?.inbox,c?.reason]))]);
       X.writeFile(book,"etrn-timings.xlsx");
     }catch{fail("Не удалось сформировать Excel");}
@@ -54,15 +54,16 @@ export default function Timings({rows,updated}:{rows:TripTiming[],updated:string
     <button onClick={()=>{set(["","","",""]);toggle([false,false,false])}}>Сбросить</button></div>
     <div className={css.metrics}>{metrics.map(([label,value])=><div key={label}>{label}<strong>{value}</strong></div>)}</div>
     <div className={css.bar}><b>Опоздания: {share}</b>{pending.map(([label,n])=><span key={label}>{label}: {n}</span>)}</div>
-    <div className={css.scroll}><table><thead><tr>{["Рейс · клиент · перевозчик","Факт доставки","Исходная / действующая","Создание Т1","Отправлено / в ящике","Дни: до Т1 / от Т1 / всего","Подписи","Причина и сверка"].map(h=><th key={h}>{h}</th>)}</tr></thead>
+    <div className={css.scroll}><table><thead><tr>{["Рейс · клиент · перевозчик","Факт доставки","Исходная / действующая","Создание Т1","Отправлено / в ящике","Дни: до Т1 / от Т1 / всего","Подписи","Срок создания Т1"].map(h=><th key={h}>{h}</th>)}</tr></thead>
     <tbody>{list.slice(0,limit).map(r=><Fragment key={r.id}><tr onClick={()=>expand(open===r.id?"":r.id)}>
       <td><button aria-expanded={open===r.id}>{open===r.id?"−":"+"} {r.container} · № {r.id}</button><br/>{r.client}<br/>{r.carrier}</td>
       <td>{r.date||"—"}</td><td>{r.original?.number||"—"}{r.replacement&&<><br/>{r.active?.number}</>}</td>
       <td>{r.original?.created||"—"}{r.replacement&&<><br/>{r.active?.created||"—"}</>}</td>
       <td>{r.active?.sent||"—"}<br/>{r.active?.inbox||"—"}</td>
       <td><b>{days(r.gap)}</b> / {days(r.sendGap)} / {days(r.total)}</td><td>{status(r.active)||"—"}</td>
-      <td><b>{r.review}</b> {cause(r)}</td></tr>
+      <td><strong style={{color:r.gap==null?"inherit":r.gap>0?"#a34820":"#287855"}}>{timingStatus(r)}</strong></td></tr>
       {open===r.id&&<tr><td colSpan={8}>Грузополучатель: {r.consignee||"—"} · Исправление, дней: {days(r.repair)}
+      {r.review&&<p>Сверка: {r.review}</p>}
       {r.chain.map(c=><p key={c.id}>{!r.active?"Кандидат":c.id===r.active.id?"Действующая":"Предыдущая"} · <a href={c.url} target="_blank" rel="noreferrer">{c.number} ↗</a> · Т1 {c.created||"—"} · {status(c)} · Отправлено {c.sent||"—"} · В ящике {c.inbox||"—"} {c.reason}</p>)}</td></tr>}
     </Fragment>)}</tbody></table></div>
     {!list.length&&<p>Нет рейсов по выбранным условиям</p>}
