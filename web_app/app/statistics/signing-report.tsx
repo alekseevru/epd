@@ -1,5 +1,6 @@
 import {Fragment,useState,useEffect,useMemo} from "react";
 import css from "./timings.module.css";
+import {SigningPeriod,isTaglex} from "./signing-period";
 type Row={id:string;date:string;number:string;container:string;carrier:string;consignee:string;url:string;t1:string;t2:string;upper?:string;s1:string;s2:string;received:string;reason:string};
 const late=(s:string)=>s==="Опоздание"||s==="Просрочен";
 const ok=(s:string)=>s==="Вовремя";
@@ -40,7 +41,7 @@ export default function SigningReport({nameOf,carrierOf}:{nameOf:(s:string)=>str
        if(!res.headers.get("content-type")?.includes("json"))throw Error("Сервер вернул HTTP "+res.status);
        const result=await res.json();if(!active)return;
        if(result.rows&&result.updated!==updated){
-         setRows(result.rows.map((r:Row)=>({...r,consignee:nameOf(r.consignee).trim().toLocaleUpperCase("ru-RU"),carrier:carrierOf(r.carrier)})));
+         setRows(result.rows.map((r:Row)=>({...r,consignee:nameOf(r.consignee).trim().toLocaleUpperCase("ru-RU"),carrier:carrierOf(r.carrier)})).filter((r:Row)=>!isTaglex(r.consignee)));
          stamp(result.updated);
        }
        fail(result.error||"");setBusy(!!result.refreshing);
@@ -75,6 +76,7 @@ export default function SigningReport({nameOf,carrierOf}:{nameOf:(s:string)=>str
   <div className={css.bar}><h2>Сроки подписания</h2>{updated&&<span>Срез {new Date(updated).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})} МСК</span>}
   <button onClick={()=>request(r=>r+1)} disabled={busy}>{busy?"Обновление…":"Обновить"}</button><button disabled={!list.length} onClick={download}>Excel по выборке ↓</button></div>
   {error&&<p role="alert">{error}</p>}
+  {updated&&<SigningPeriod rows={rows} updated={updated} measure={measure} fail={fail}/>}
   <div className={css.filters}>{filter("Месяц доставки",month,period,rows.map(r=>r.date.slice(0,7)))}{filter("Грузополучатель",party,select,rows.map(r=>r.consignee))}{filter("Перевозчик",carrier,choose,rows.map(r=>r.carrier))}</div>
   <p>Только ЭТрН с подписями Т1–Т4. Т1 — до конца дня доставки. Т2 — до конца дня доставки или получения Т1 перевозчиком, если он получил его позже. Досрочно — вовремя. Процент рассчитывается по документам с известным сроком и результатом.</p>
   <Summary data={list}/>
@@ -85,3 +87,4 @@ export default function SigningReport({nameOf,carrierOf}:{nameOf:(s:string)=>str
   </tbody></table></div>}
  </section>
 }
+export type {Row};
