@@ -16,6 +16,20 @@ class MultiOrderTests(unittest.TestCase):
         self.first.update(transport_mode="container", order_number="GROUP-001", weight="9720")
         self.second = {**self.first, "container":"CICU6218655", "weight":"3500"}
 
+    def test_draft_fields(self):
+        for items in (None, [self.first, self.second]):
+            for attached in (False, True):
+                with self.subTest(multi=bool(items), attached=attached):
+                    self.first["order_attached_mchd"] = attached
+                    _, content = self.generator.ezz(self.first, items)
+                    doc = ET.fromstring(content).find("Документ")
+                    kpp = doc.find(".//СвГО/ИдСв/СвЮЛУч").get("КПП")
+                    self.assertIn("КПП " + kpp, doc.get("НаимЭкСубСост"))
+                    self.assertEqual(doc.find("ПодпИнфГО").get("СпосПодтПолном"), "2" if attached else "1")
+                    for point in doc.findall(".//АдрПункт"):
+                        self.assertNotIn("НалКоорТочПредВрОпер", point.attrib)
+                        self.assertTrue(point.get("ДатВрОпер"))
+
     def test_one_xml_contains_one_cargo_block_per_container(self):
         _, content = self.generator.ezz(self.first, [self.first, self.second])
         cargo = ET.fromstring(content).findall(".//СодИнфГО/ОпГруз")
