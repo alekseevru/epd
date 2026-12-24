@@ -923,6 +923,7 @@ class Generator:
         root.set("ИдФайл", file_id)
         root.set("ВерсПрог", "AGR Universal EZZ 1.0")
         doc = root.find("Документ")
+        doc.set("НаимЭкСубСост", f'Общество с ограниченной ответственностью "Таглекс", ИНН {TAGLEX["inn"]}, КПП {TAGLEX["kpp"]}')
         doc.set("ДатИнфГО", now.strftime("%d.%m.%Y"))
         doc.set("ВрИнфГО", now.strftime("%H:%M:%S"))
         info = doc.find("СодИнфГО")
@@ -966,6 +967,8 @@ class Generator:
         _set_address(route_points[1].find("АдресПункт/Адрес"), ctx["delivery"], gar=gar_addresses.get("delivery"))
         # Никогда не оставляем владельца из образца XML (Янино).
         for route_point in route_points:
+            if not route_point.get("ПредВрОпер"):
+                route_point.attrib.pop("НалКоорТочПредВрОпер", None)
             for owner in list(route_point.findall("ОргВладИнфр")):
                 route_point.remove(owner)
         loading_owner = ctx.get("loading_owner") or {}
@@ -988,6 +991,6 @@ class Generator:
             if vehicle_part is not None:
                 vehicle_part.set("Тип", ctx.get("body_type") or "Тент")
         signer = doc.find("ПодпИнфГО")
-        signer.set("СпосПодтПолном", "1")
+        signer.set("СпосПодтПолном", "2" if ctx.get("order_attached_mchd") is True else "1")
         signer.find("ФИО").attrib = _fio(ctx["user"])
         return file_id + ".xml", _serialize(root)

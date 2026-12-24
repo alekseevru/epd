@@ -298,6 +298,7 @@ def handle(request):
             if context.get("transport_mode") != "container":
                 raise ValueError("Общая заявка доступна только для контейнерных перевозок")
             context["order_number"] = order_number
+            context["order_attached_mchd"] = request.get("orderAttachedMchd") is True
             context["gar_addresses"] = request.get("garAddresses") or {}
             editable, applied = prepare_manual_fields(context, "order", request.get("savedCorrections"), request.get("manualValues"))
             corrections.extend(applied)
@@ -425,7 +426,9 @@ def handle(request):
     if kind == "contractor": filename, content = generator.contractor_etrn(ctx)
     elif kind == "cargo": filename, content = generator.etrn(ctx, False)
     elif kind == "empty": filename, content = generator.etrn(ctx, True)
-    elif kind == "order": filename, content = generator.ezz(ctx)
+    elif kind == "order":
+        ctx["order_attached_mchd"] = request.get("orderAttachedMchd") is True
+        filename, content = generator.ezz(ctx)
     else: raise ValueError("Неизвестный тип документа")
     return {"filename":filename,"content":base64.b64encode(content).decode("ascii"),"appliedCorrections":applied_corrections}
 
