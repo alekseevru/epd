@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {signingDates,completedSigningDates,signedTitles} from '../signing-dates.mjs';
+import {signingDates,completedSigningDates,signedTitles,evidenceForSigning} from '../signing-dates.mjs';
+test('our T1 uses the signature, not creation, and customer rather than consignee',()=>{
+ const first={TitleIndex:0,Author:{IsCurrentBox:true},AuthorSigning:{IsFinished:true,Title:{
+   Attachment:{Entity:{CreationTimestamp:{Ticks:ticks('2026-12-01T10:00Z')}}},
+   Signature:{IsValid:true,Cms:{CreationTimestamp:{Ticks:ticks('2026-12-03T22:00Z')}}}
+ }}};
+ const flow={DocumentInfo:{FullVersion:{Function:'reception'}},Docflow:{Titles:[first]}};
+ const run=()=>signingDates([{documentUrl:'one',deliveryDate:'01.12.2026',consignee:'Receiver',signingClient:{name:'Customer'},signing:evidenceForSigning(flow)}],new Date('2026-12-05'))[0];
+ assert.equal(run().ourTitle.days,3);
+ assert.equal(run().ourTitle.name,'Customer');
+ assert.equal(run().s1,'Вовремя');
+ first.Author.IsCurrentBox=false;
+ assert.equal(run().ourTitle,null);
+});
 test('all four titles must belong to one card; ignore incomplete duplicate',()=>{
  const origin={logisticsId:'trip',documentUrl:'one',messageId:'a',deliveryDate:'01.12.2026',signedMask:signedTitles('reception','',true,true),signing:{firstSigned:true,second:true,first:ticks('2026-12-01T10:00Z')}};
  const delivery={...origin,documentUrl:'two',signedMask:signedTitles('delivery','',true,true),signing:null};
