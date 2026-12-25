@@ -9,8 +9,11 @@ export function evidenceForSigning(flow){
   const titles=flow.Docflow?.Titles||[];
   const [first,second]=[0,1].map(n=>titles.find(t=>t.TitleIndex===n));
   const signature=second?.AuthorSigning?.Title?.Signature;
+  const ourSignature=first?.AuthorSigning?.Title?.Signature;
   const recipient=first?.ParticipantDocflows?.find(p=>p.Participant?.Type==="Recipient"&&p.Participant.BoxId&&p.Participant.BoxId===second?.Author?.BoxId);
   return {first:first?.AuthorSigning?.Title?.Attachment?.Entity?.CreationTimestamp?.Ticks,
+    ours:first?.Author?.IsCurrentBox===true,
+    signedAt:ourSignature?.IsValid===true?moscowStamp(ourSignature.Cms?.CreationTimestamp?.Ticks):"",
     firstSigned:first?.AuthorSigning?.IsFinished,second:second?.AuthorSigning?.IsFinished,
     signature:signature?.IsValid!==false&&signature?.Cms?.CreationTimestamp?.Ticks,
     received:recipient?.TitleDelivery?.Delivery?.DeliveredAt?.Ticks};
@@ -72,6 +75,8 @@ export function signingDates(items,now=new Date()){
     }
     const [source,upper]=pairs.size===1?[...pairs][0]:["",""];
     const t1=source||moscowStamp(ev?.first),t2=ev?.second===true?moscowStamp(ev.signature):"",received=moscowStamp(ev?.received);
+    const client=ev?.ours?origins.find(i=>i.signing===ev)?.signingClient:null;
+    const signedAt=ev?.ours?ev.signedAt:"";
     const gap=s=>s?(Date.parse(s.slice(0,10))-Date.parse(date))/86400000:null;
     const deadline=received.slice(0,10)>date?received.slice(0,10):date;
     const timelyCopy=upper&&upper.slice(0,10)<=(source.slice(0,10)>date?source.slice(0,10):date);
@@ -90,6 +95,7 @@ export function signingDates(items,now=new Date()){
     else if(!t2)reason=pending?"Ожидается Т2":"Нет времени подписи Т2";
     const field=k=>[base,...group].find(i=>i[k]&&i[k]!=="Не указано")?.[k]||"Не указано";
     output.push({id,date,number:base.number,url:base.documentUrl,consignee:field("consignee"),carrier:field("carrier"),
+      ourTitle:ev?.ours===true?{name:client?.name||"",inn:client?.inn||"",signedAt,days:signedAt?Math.max(0,gap(signedAt)):null}:null,
       container:[...new Set(group.flatMap(i=>i.containers||[]))].join(", "),t1,t2,upper,received,g1,g2,s1:status(g1),s2:timelyCopy?"Вовремя":status(g2,pending),reason});
   }
   return output.sort((a,b)=>b.date.localeCompare(a.date));

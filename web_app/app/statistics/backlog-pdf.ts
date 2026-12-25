@@ -16,7 +16,8 @@ export function topRecipients(rows: ReportRow[]): ReportRow[] {
 }
 
 // Package the two rendered pages as JPEG image XObjects in a PDF.
-export function encodeReportPdf(images: Uint8Array<ArrayBuffer>[], pixelWidth: number, pixelHeight: number): Blob {
+export function encodeReportPdf(images: Uint8Array<ArrayBuffer>[], pixelWidth: number, pixelHeight: number, portrait=false): Blob {
+  const width=portrait?595:842,height=portrait?842:595;
   const parts: BlobPart[]=[];
   const offsets=[0];
   const encoder=new TextEncoder();
