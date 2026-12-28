@@ -688,6 +688,20 @@ class AddressRegressions(unittest.TestCase):
         self.assertEqual(root.find(".//ClientInfo/OrganizationDetails").get("Inn"), TAGLEX["inn"])
         self.assertEqual(root.find(".//Shipper/OrganizationDetails").get("Inn"), TAGLEX["inn"])
         self.assertEqual(root.find(".//ForwarderInfo/OrganizationDetails").get("Inn"), carrier["inn"])
+        self.assertEqual(root.find(".//ForwarderInfo/OrganizationDetails").get("OrgType"), "2")
+        ip = dict(carrier, name="ИП Иванов Иван Иванович", inn="781801954113")
+        def generate_ip():
+            return ET.fromstring(ServerGenerator.forwarding_order_userdata(
+                dict(context, carrier=ip), "Иванов Иван Иванович", "taglex_to_carrier"))
+        details = generate_ip().find(".//ForwarderInfo/OrganizationDetails")
+        self.assertEqual(details.get("OrgType"), "1")
+        self.assertEqual(details.get("OrgName"), "Иванов Иван Иванович")
+        self.assertEqual(details.get("Inn"), ip["inn"])
+        self.assertEqual(details.get("FnsParticipantId"), "carrier-id")
+        self.assertNotIn("Kpp", details.attrib)
+        ip["name"] = "Иванов Иван Иванович"
+        with self.assertRaisesRegex(ValueError, "уточните статус"):
+            generate_ip()
         self.assertEqual(root.find(".//ForwardingContractRequisites").get("DocumentNumber"), "42")
         self.assertEqual(root.find(".//CargoInfo").get("AcceptReq"), "1")
         self.assertEqual(root.find(".//CargoInfo").get("CargoRoute"), "Москва -> Санкт-Петербург")
