@@ -198,10 +198,22 @@ class Generator(BaseGenerator):
 
         def org(parent, data, edo="", address_as_other_info=False):
             foreign = bool(data.get("foreign"))
+            name = clean(data.get("name"))
+            inn = clean(data.get("inn"))
+            ip_marker = r"\b(?:ИП|индивидуальный\s+предприниматель)\b"
+            is_ip = not foreign and (data.get("is_ip") or re.search(ip_marker, name, re.I))
+            if is_ip:
+                if not re.fullmatch(r"[0-9]{12}", inn):
+                    raise ValueError(f"{name}: для ИП нужен ИНН из 12 цифр")
+                name = clean(re.sub(ip_marker, "", name, flags=re.I)).strip(' «»"')
+                if len(name.split()) < 2:
+                    raise ValueError(f"Укажите фамилию и имя ИП с ИНН {inn}")
+            elif not foreign and len(inn) == 12:
+                raise ValueError(f"{name}: уточните статус контрагента с ИНН {inn} в TMS. Для предпринимателя укажите ИП перед ФИО")
             details = ET.SubElement(parent, "OrganizationDetails", {
-                "OrgType":"4" if foreign else "2", "OrgName":data.get("name") or "Не указано",
-                **({"Inn":data.get("inn")} if data.get("inn") and not foreign else {}),
-                **({"Kpp":data.get("kpp")} if data.get("kpp") and not foreign else {}),
+                "OrgType":"4" if foreign else "1" if is_ip else "2", "OrgName":name or "Не указано",
+                **({"Inn":inn} if inn and not foreign else {}),
+                **({"Kpp":data.get("kpp")} if data.get("kpp") and not foreign and not is_ip else {}),
                 **({"FnsParticipantId":edo} if edo and not foreign else {}),
                 **({"StatusId":"LegalEntity","OrganizationOrPersonInfo":data.get("name") or "Не указано"} if foreign else {}),
             })
