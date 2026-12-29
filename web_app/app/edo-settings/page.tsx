@@ -1,4 +1,5 @@
 "use client";
+import {useEdoAuthor,manualLabel,authorName,choiceTime} from "../edo-author";
 import {useEffect,useMemo,useState} from "react";
 import baseStyles from "./edo-settings.module.css";
 import tableStyles from "./edo-table.module.css";
@@ -16,6 +17,7 @@ const confirmedParties=(parties:Party[])=>parties.flatMap(party=>{
 });
 
 export default function EdoSettings(){
+  const {ask,dialog}=useEdoAuthor();
   const [parties,setParties]=useState<Party[]>([]),[loading,setLoading]=useState(true),[query,setQuery]=useState(""),[message,setMessage]=useState("Ищем контрагентов с несколькими операторами…");
   const [showAll,setShowAll]=useState(false),[visibleLimit,setVisibleLimit]=useState(100);
   const [drafts,setDrafts]=useState<Record<string,string>>({}),[saving,setSaving]=useState(""),[expanded,setExpanded]=useState<Record<string,boolean>>({}),[exporting,setExporting]=useState(false);
@@ -25,17 +27,17 @@ export default function EdoSettings(){
   const filtered=useMemo(()=>{const value=query.trim().toLocaleLowerCase("ru-RU");const visible=showAll||value?parties:parties.filter(party=>party.options.length>1);return !value?visible:visible.filter(party=>[party.name,party.inn,party.kpp,...party.options.flatMap(option=>[option.operator,option.id])].some(item=>String(item||"").toLocaleLowerCase("ru-RU").includes(value)));},[parties,query,showAll]);
   const visibleParties=useMemo(()=>filtered.slice(0,visibleLimit),[filtered,visibleLimit]);
   const confirmed=useMemo(()=>confirmedParties(parties),[parties]);
-  const save=async(party:Party)=>{const participantId=drafts[party.key]||party.selectedId;if(!participantId)return;setSaving(party.key);try{const response=await fetch("/api/edo-preference",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:party.key,participantId,selectedBy:"Справочник настроек"})});const result=await response.json();if(!response.ok)throw new Error(result.error);setParties(current=>current.map(item=>item.key===party.key?{...item,selectedId:participantId,selectionSource:"manual",selectedBy:"Справочник настроек",selectedAt:result.preference.selectedAt}:item));setDrafts(current=>{const next={...current};delete next[party.key];return next;});setMessage(`Выбор для ${party.name} сохранён отдельно и не изменится при обновлении справочников.`);}catch(error){setMessage(error instanceof Error?error.message:"Не удалось сохранить выбор");}finally{setSaving("");}};
+  const save=async(party:Party)=>{const participantId=drafts[party.key]||party.selectedId;if(!participantId)return;ask(party.name,participantId,async selectedBy=>{setSaving(party.key);try{const response=await fetch("/api/edo-preference",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:party.key,participantId,selectedBy})});const result=await response.json();if(!response.ok)throw new Error(result.error);setParties(current=>current.map(item=>item.key===party.key?{...item,selectedId:participantId,selectionSource:"manual",selectedBy:result.preference.selectedBy,selectedAt:result.preference.selectedAt}:item));setDrafts(current=>{const next={...current};delete next[party.key];return next;});setMessage(`Выбор для ${party.name} сохранён отдельно и не изменится при обновлении справочников.`);}catch(error){setMessage(error instanceof Error?error.message:"Не удалось сохранить выбор");}finally{setSaving("");}});};
   const exportExcel=async()=>{if(!confirmed.length)return;setExporting(true);try{
     const XLSX=await import("xlsx");
-    const rows=[["Название организации","ИНН","КПП","Оператор ЭДО","Идентификатор участника ЭДО","Основание подтверждения","Подписанных документов","Последняя подпись","Номер документа"],...confirmed.map(({party,option,history})=>[party.name,party.inn,party.kpp,option.operator,option.id,party.selectionSource==="manual"?"Ручной выбор":history?.count?"Подписанный документ":"Один ID ЭДО",history?.count||0,history?.lastSignedAt||"",history?.documentNumber||""])];
+    const rows=[["Название организации","ИНН","КПП","Оператор ЭДО","Идентификатор участника ЭДО","Основание подтверждения","Подписанных документов","Последняя подпись","Номер документа","Кто закрепил","Когда закреплено (МСК)"],...confirmed.map(({party,option,history})=>[party.name,party.inn,party.kpp,option.operator,option.id,party.selectionSource==="manual"?"Ручной выбор":history?.count?"Подписанный документ":"Один ID ЭДО",history?.count||0,history?.lastSignedAt||"",history?.documentNumber||"",party.selectionSource==="manual"?authorName(party):"",party.selectionSource==="manual"?choiceTime(party):""])];
     const sheet=XLSX.utils.aoa_to_sheet(rows);
-    sheet["!cols"]=[{wch:44},{wch:16},{wch:14},{wch:25},{wch:55},{wch:26},{wch:24},{wch:24},{wch:30}];
+    sheet["!cols"]=[{wch:44},{wch:16},{wch:14},{wch:25},{wch:55},{wch:26},{wch:24},{wch:24},{wch:30},{wch:42},{wch:28}];
     const workbook=XLSX.utils.book_new();XLSX.utils.book_append_sheet(workbook,sheet,"Настроенные ID ЭДО");
     XLSX.writeFile(workbook,`edo-configured-${new Date().toISOString().slice(0,10)}.xlsx`);
     setMessage(`В Excel выгружено ${confirmed.length} контрагентов с настроенным подписанием.`);
   }catch(error){setMessage(error instanceof Error?error.message:"Не удалось выгрузить Excel");}finally{setExporting(false);}};
-  return <main className={styles.shell}>
+  return <main className={styles.shell}>{dialog}
     <PortalHeader current="/edo-settings"/>
     <section className={styles.content}><header className={styles.heading}><div><small>СПРАВОЧНИК</small><h1>Настройки ID для ЭПД</h1><p>По умолчанию показаны контрагенты с несколькими ID ЭДО. Откройте полный список или найдите любого контрагента по ИНН, названию, оператору или ID. Выбранный ID можно подтвердить или изменить вручную.</p></div><div className={styles.headingActions}><button type="button" className={styles.listToggle} aria-pressed={showAll} onClick={()=>{setShowAll(current=>!current);setVisibleLimit(100);}} disabled={loading}>{showAll?`Только несколько ID (${multipleCount})`:`Показать всех (${parties.length})`}</button><button type="button" onClick={()=>void load()} disabled={loading}>{loading?"Проверяем…":"Обновить историю"}</button><button type="button" onClick={()=>void exportExcel()} disabled={loading||exporting||!confirmed.length}>{exporting?"Готовим Excel…":`Выгрузить настроенных (${confirmed.length})`}</button></div></header>
       <div className={styles.toolbar}><input aria-label="Поиск по всем контрагентам, включая ИНН" inputMode="search" value={query} onChange={event=>{setQuery(event.target.value);setVisibleLimit(100);}} placeholder="Введите ИНН, название, оператор или ID ЭДО"/><span role="status">{query.trim()?`Найдено: ${filtered.length}`:message}</span></div>
@@ -56,7 +58,7 @@ function FragmentRow({party,selected,chosen,changed,isExpanded,saving,onToggle,o
       <td>{party.inn}<span className={styles.secondary}>{party.kpp}</span></td>
       <td>{party.options.length} ID</td>
       <td className={styles.idCell}>{selected?<><strong>{selected.operator}</strong><span className={styles.secondary}>{selected.id}</span></>:"Не выбран"}</td>
-      <td>{manual?<><span className={styles.confirmed}>Подтверждено вручную</span>{signed&&<span className={styles.secondary}>{selected?.history?.count} подписанных документов</span>}</>:signed?<><span className={styles.confirmed}>Подтверждено подписью</span><span className={styles.secondary}>{selected?.history?.count} подписанных документов</span></>:<span className={styles.notConfirmed}>Нет подтверждения</span>}</td>
+      <td>{manual?<><span className={styles.confirmed}>{manualLabel(party)}</span>{signed&&<span className={styles.secondary}>{selected?.history?.count} подписанных документов</span>}</>:signed?<><span className={styles.confirmed}>Подтверждено подписью</span><span className={styles.secondary}>{selected?.history?.count} подписанных документов</span></>:<span className={styles.notConfirmed}>Нет подтверждения</span>}</td>
       <td><button type="button" className={styles.expand} aria-expanded={isExpanded} onClick={onToggle}>{isExpanded?"Скрыть варианты":"Выбрать ID"}</button></td>
     </tr>
     {isExpanded&&<tr className={styles.detailRow}><td colSpan={6}>
