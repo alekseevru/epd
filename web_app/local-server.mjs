@@ -460,6 +460,16 @@ function sourceStatus() {
 }
 
 
+import {collectStaff} from "./staff-t1.mjs";
+let staffJob=null,staffError="",staffAttempt=0;
+const staffFile=path.join(cacheRoot,"staff-report-"+encodeURIComponent(konturConfig().boxId)+".json");
+async function refreshStaff(){
+  fs.mkdirSync(cacheRoot,{recursive:true});
+  const token=await getKonturAccessToken(),box=konturConfig().boxId;
+  const post=(path,body)=>diadocJson(path+"?boxId="+encodeURIComponent(box),token,{method:"POST",body:JSON.stringify(body)});
+  await collectStaff({box,post,info:params=>diadocJson("/GetSignatureInfo?"+new URLSearchParams(params),token),
+    xml:(m,e)=>diadocEntityText(token,box,m,e),xmlParty,xmlAttribute,mapLimit,file:staffFile});
+}
 const app = spawn(process.execPath, [vinextCli, "start", "--hostname", "127.0.0.1", "--port", String(appPort)], {
   cwd: root,
   stdio: "inherit",
@@ -726,6 +736,18 @@ const server = http.createServer((request, response) => {
       forwardingOrdersCache.value=null;
       response.writeHead(200,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});response.end(JSON.stringify({ok:true,messageId:patch.MessageId,patchId:patch.PatchId}));
     }catch(error){response.writeHead(400,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});response.end(JSON.stringify({error:error.message||"Не удалось отправить подпись"}));}})());return;
+  }
+  if(request.method==="GET"&&url.pathname==="/api/kontur/staff-t1"){
+    const saved=fs.existsSync(staffFile)?JSON.parse(fs.readFileSync(staffFile,"utf8")):null;
+    const stale=!saved||Date.now()-Date.parse(saved.updated)>3600000;
+    if(!staffJob&&(url.searchParams.has("refresh")||(stale&&Date.now()-staffAttempt>3600000))){
+      staffError="";staffAttempt=Date.now();
+      staffJob=refreshStaff().catch(()=>{staffError="Не удалось обновить подписи. Проверьте подключение к Контуру."}).finally(()=>{staffJob=null});
+    }
+    response.writeHead(200,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});
+    const changed=saved&&saved.updated!==url.searchParams.get("since");
+    response.end(JSON.stringify({...(changed?saved:{}),refreshing:!!staffJob,error:staffError}));
+    return;
   }
   if(request.method==="GET"&&url.pathname==="/api/kontur/signing-dates"){
     const ready=fs.existsSync(signingFile);

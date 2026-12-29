@@ -1,0 +1,8 @@
+.filters{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:20px 0}
+.filters select,.filters input[type=date]{max-width:100%;padding:10px;border:1px solid #bdcfd5;border-radius:9px;background:white;color:inherit}
+.list{overflow:auto;max-height:55vh;margin-top:18px}
+.list table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}
+.list th{position:sticky;top:0;background:#285c70;color:white}
+.list th,.list td{padding:12px;border-bottom:1px solid #e6ecee}
+.list tr:hover{background:#edf5f6}
+.list a{color:#215e74}
