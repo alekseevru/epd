@@ -7,7 +7,8 @@ import {BacklogCharts} from "./backlog-charts";
 import Timings,{type TripTiming} from "./timings";
 import SigningReport from "./signing-report";
 
-type Audience="timings"|"carrier"|"consignee"|"carrier4"|"backlog";
+import StaffReport from "./staff-report";
+type Audience="staff"|"timings"|"carrier"|"consignee"|"carrier4"|"backlog";
 type BacklogMode="carrier"|"consignee";
 type Item={
   archiveReplacements?:{title:number;number:string;documentUrl:string}[];
@@ -44,9 +45,9 @@ export default function Statistics(){
   const [month,setMonth]=useState("all"),[expanded,setExpanded]=useState<string|null>(null);
   const [rankingMode,setRankingMode]=useState<"best"|"worst">("best"),[audience,setAudience]=useState<Audience>("carrier");
   const [timing,setTiming]=useState<{rows:TripTiming[],updated:string}>({rows:[],updated:""});
-  const signingMode=audience==="timings";
+  const signingMode=audience==="timings"||audience==="staff";
   const [ready,setReady]=useState(false);
-  useEffect(()=>{if(new URLSearchParams(location.search).get("tab")==="timings")setAudience("timings");setReady(true)},[]);
+  useEffect(()=>{const tab=new URLSearchParams(location.search).get("tab");if(tab==="timings"||tab==="staff")setAudience(tab);setReady(true)},[]);
   const [backlogMode,setBacklogMode]=useState<BacklogMode>("carrier");
   useEffect(()=>{
     if(!ready||signingMode)return;
@@ -233,12 +234,12 @@ export default function Statistics(){
   return <main className={styles.shell}>
     <PortalHeader current="/statistics"/>
     <section className={styles.content}>
-      <header className={styles.heading}><div><small>АНАЛИТИКА ЭТрН</small><h1>Статистика ЭТрН</h1><p>{audience==="timings"?"Т1 — создание, Т2 — подпись перевозчика. Дата доставки из ЭТрН, время московское.":audience==="carrier"?"Контроль подписания титула 2 перевозчиками.":audience==="consignee"?"Контроль подписания титула 3 грузополучателями после наступления даты доставки.":audience==="carrier4"?"Контроль подписания титула 4 перевозчиками после титула 3.":"Контроль рейсов TMS, для которых еще не выпущена ЭТрН."}</p></div>{!signingMode&&<button onClick={()=>setRefreshKey(value=>value+1)} disabled={loading||refreshing}>{loading||refreshing?"Обновляется…":"Обновить"}</button>}</header>
+      <header className={styles.heading}><div><small>АНАЛИТИКА ЭТрН</small><h1>Статистика ЭТрН</h1><p>{audience==="staff"?"Подписи Т1 нашего ящика по сертификатам · время московское":audience==="timings"?"Т1 — создание, Т2 — подпись перевозчика. Дата доставки из ЭТрН, время московское.":audience==="carrier"?"Контроль подписания титула 2 перевозчиками.":audience==="consignee"?"Контроль подписания титула 3 грузополучателями после наступления даты доставки.":audience==="carrier4"?"Контроль подписания титула 4 перевозчиками после титула 3.":"Контроль рейсов TMS, для которых еще не выпущена ЭТрН."}</p></div>{!signingMode&&<button onClick={()=>setRefreshKey(value=>value+1)} disabled={loading||refreshing}>{loading||refreshing?"Обновляется…":"Обновить"}</button>}</header>
       {!signingMode&&error&&<p className={styles.error}>{error}</p>}
       {!signingMode&&warning&&<p className={styles.error}>Показан последний сохранённый срез {timing.updated?new Date(timing.updated).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})+" МСК":""}. {warning}</p>}
       {!signingMode&&refreshing&&!loading&&<p className={styles.refreshNotice}>Контур обновляет данные. Пока показан последний готовый срез.</p>}
-      <section className={styles.audienceSwitch}><button className={audience==="carrier"?styles.on:""} onClick={()=>{setAudience("carrier");setExpanded(null)}}>Перевозчики · титул 2</button><button className={audience==="consignee"?styles.on:""} onClick={()=>{setAudience("consignee");setExpanded(null)}}>Грузополучатели · титул 3</button><button className={audience==="carrier4"?styles.on:""} onClick={()=>{setAudience("carrier4");setExpanded(null)}}>Перевозчики · титул 4</button><button className={audience==="backlog"?styles.on:""} onClick={()=>{setAudience("backlog");setExpanded(null)}}>Backlog TMS</button><button className={audience==="timings"?styles.on:""} onClick={()=>{setAudience("timings");setMonth("all")}}>Сроки подписания</button></section>
-      {signingMode?<SigningReport nameOf={consigneeName} carrierOf={displayName}/>:<>
+      <section className={styles.audienceSwitch}><button className={audience==="carrier"?styles.on:""} onClick={()=>{setAudience("carrier");setExpanded(null)}}>Перевозчики · титул 2</button><button className={audience==="consignee"?styles.on:""} onClick={()=>{setAudience("consignee");setExpanded(null)}}>Грузополучатели · титул 3</button><button className={audience==="carrier4"?styles.on:""} onClick={()=>{setAudience("carrier4");setExpanded(null)}}>Перевозчики · титул 4</button><button className={audience==="backlog"?styles.on:""} onClick={()=>{setAudience("backlog");setExpanded(null)}}>Backlog TMS</button><button className={audience==="timings"?styles.on:""} onClick={()=>{setAudience("timings");setMonth("all")}}>Сроки подписания</button><button className={audience==="staff"?styles.on:""} onClick={()=>setAudience("staff")}>Подписи сотрудников</button></section>
+      {audience==="staff"?<StaffReport/>:signingMode?<SigningReport nameOf={consigneeName} carrierOf={displayName}/>:<>
       <section className={styles.monthFilter}><label><span>Период</span><select value={month} onChange={event=>{setMonth(event.target.value);setExpanded(null);}}><option value="all">Все данные с сентября 2026</option>{months.map(value=><option value={value} key={value}>{monthName(value)}</option>)}</select></label></section>
       {!error&&!loading&&<>
       {audience!=="backlog"&&<section className={styles.metrics}>{([{name:"ЭТрН в контроле",value:totals.total},{name:`Подписано Т${titleNumber}`,value:totals.signed},{name:audience==="consignee"?"Отклонения · нет Т3":`Не подписано Т${titleNumber}`,value:totals.unsigned}]).map(card=><article key={card.name}><span>{card.name}</span><strong>{card.value}</strong></article>)}</section>}
